@@ -130,7 +130,10 @@ class InferencePipeline:
                 f"Cannot evaluate without `{self.target_col}` in inference dataset."
             )
         eval_df = self._get_model_input(self.data).dropna(subset=[self.target_col])
-        metrics = self.predictor.evaluate(eval_df)
+        # Scored from the saved predictions; `predictor.evaluate` would predict again.
+        metrics = self.predictor.evaluate_predictions(
+            eval_df[self.target_col], eval_df[self.label_name]
+        )
         logging.info("Metrics (markdown):")
         log_markdown_table(metrics)
         if self.domain is not None:
