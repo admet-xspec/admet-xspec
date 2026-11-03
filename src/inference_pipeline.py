@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, Optional
 import logging
 
 import gin
@@ -17,13 +17,18 @@ from src.data.applicability_domain import (
     subset_metrics,
 )
 from src.data.data_interface import DataInterface
+from src.data.fs_utils import atomic_copy_file
 from src.predictor.predictor_base import BinaryClassifierBase, PredictorBase
 from src.utils import get_clean_smiles, log_markdown_table
 
 
 @gin.configurable
 class InferencePipeline:
-    """Run a cached predictor on a dataset and save predictions and metrics to cache."""
+    """Run a cached predictor on a dataset and save predictions and metrics to cache.
+
+    The dataset is streamed in chunks of `batch_size` rows, so memory does not grow
+    with its size. Chunking does not change the output.
+    """
 
     def __init__(
         self,
@@ -42,6 +47,7 @@ class InferencePipeline:
         override_cache: bool = False,
         applicability_domain: ApplicabilityDomainBase | None = None,
         fit_domain_if_missing: bool = True,
+        batch_size: int | None = 50_000,
     ):
         self.data_interface = data_interface
         self.dataset_path = Path(dataset_path)
@@ -59,6 +65,8 @@ class InferencePipeline:
         # Unfitted template; the fitted domain of the model's split is loaded in `run`.
         self.applicability_domain = applicability_domain
         self.fit_domain_if_missing = fit_domain_if_missing
+        # Rows per chunk; None reads the whole dataset at once.
+        self.batch_size = batch_size
         self.domain: Optional[ApplicabilityDomainBase] = None
         self.domain_metrics: Optional[dict] = None
 
@@ -78,28 +86,70 @@ class InferencePipeline:
         self.metrics_path = self.out_dir / "metrics.yaml"
         self.label_name = None
 
-        self.data: Optional[pd.DataFrame] = None
         self.predictor: Optional[PredictorBase] = None
         self.task_setting = task_setting
+        # Set from the dataset header in `run`.
+        self.has_target = False
+        # Label, prediction and in-domain columns of the rows that can be evaluated,
+        # gathered over the chunks: all `evaluate` needs, at a few bytes per row.
+        self._eval_parts: list[pd.DataFrame] = []
 
         self._validate_configuration()
 
     def run(self) -> Path:
         """Run inference and return the path of the saved predictions."""
         self._log_pipeline_start()
-        self.data = self._load_dataset()
         self.predictor = self._load_predictor()
         self.task_setting = self._detect_task_setting(self.predictor)
-        self.data = self._align_source_labels(self.data, self.predictor)
-        # Resolved before predicting: a required domain that is missing fails fast,
-        # and an optional one that cannot be fitted never costs the predictions.
+        renames = self._resolve_column_renames()
+        # Both resolved before predicting, so a mismatch or a required domain that is
+        # missing fails fast, and an optional domain that cannot be fitted never costs
+        # the predictions.
+        source_override = self._resolve_source_alignment(self.predictor)
         if self.applicability_domain is not None:
             self.domain = self._load_domain()
 
-        predictions_df = self._predict_dataframe(self.data, self.predictor)
+        self._eval_parts = []
+        n_rows = n_invalid = n_in_domain = 0
+        self.out_dir.mkdir(parents=True, exist_ok=True)
+        # Written aside and renamed at the end, so a failed run leaves no partial file.
+        tmp_path = self.predictions_path.with_name(self.predictions_path.name + ".tmp")
+        try:
+            for i, chunk in enumerate(self._iter_chunks(renames)):
+                if source_override is not None:
+                    chunk[self.source_col] = source_override
+                chunk = self._clean_smiles(chunk)
+                chunk = self._predict_dataframe(chunk, self.predictor)
+                if self.domain is not None:
+                    chunk = self._assess_applicability_domain(chunk)
+                    n_in_domain += int(
+                        chunk[self._domain_col(self.domain.in_domain_col)].sum()
+                    )
+                chunk.to_csv(
+                    tmp_path, mode="a" if i else "w", header=not i, index=False
+                )
+                if self.can_compute_metrics():
+                    self._eval_parts.append(self._get_evaluation_rows(chunk))
+                n_rows += len(chunk)
+                n_invalid += int(chunk[self.clean_smiles_col].isna().sum())
+                if self.batch_size is not None:
+                    logging.info(f"* Predicted {n_rows} rows ({i + 1} chunks)")
+            if n_rows == 0:
+                raise ValueError(
+                    f"Inference dataset `{self.dataset_path}` has no rows."
+                )
+            tmp_path.replace(self.predictions_path)
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
+        if n_invalid:
+            logging.warning(
+                f"{n_invalid} input SMILES could not be cleaned; their predictions are left empty."
+            )
         if self.domain is not None:
-            predictions_df = self._assess_applicability_domain(predictions_df)
-        self._save_predictions(predictions_df)
+            self._log_domain_summary(n_in_domain, n_rows - n_invalid)
+        if self.do_append_to_input_file:
+            atomic_copy_file(self.predictions_path, self.dataset_path)
 
         if self.can_compute_metrics():
             metrics = self.evaluate()
@@ -117,20 +167,17 @@ class InferencePipeline:
         return self.run()
 
     def can_compute_metrics(self) -> bool:
-        if not self.do_evaluate or self.data is None:
-            return False
-        return self.target_col in self.data.columns
+        return self.do_evaluate and self.has_target
 
     def evaluate(self) -> dict:
-        """Evaluate the loaded predictor on the loaded dataset."""
-        if self.data is None or self.predictor is None:
+        """Evaluate the predictions made by `run` against the dataset labels."""
+        if self.predictor is None:
             raise RuntimeError("Call run() before evaluate().")
-        if self.target_col not in self.data.columns:
+        if not self.has_target:
             raise ValueError(
                 f"Cannot evaluate without `{self.target_col}` in inference dataset."
             )
-        eval_df = self._get_model_input(self.data).dropna(subset=[self.target_col])
-        # Scored from the saved predictions; `predictor.evaluate` would predict again.
+        eval_df = pd.concat(self._eval_parts, ignore_index=True)
         metrics = self.predictor.evaluate_predictions(
             eval_df[self.target_col], eval_df[self.label_name]
         )
@@ -158,30 +205,50 @@ class InferencePipeline:
                 log_markdown_table(report["metrics"])
         return domain_metrics
 
-    def _load_dataset(self) -> pd.DataFrame:
-        dataset = pd.read_csv(self.dataset_path)
+    def _get_evaluation_rows(self, chunk: pd.DataFrame) -> pd.DataFrame:
+        """Return the label, prediction and in-domain columns of the rows to evaluate."""
+        columns = [self.target_col, self.label_name]
+        if self.domain is not None:
+            columns.append(self._domain_col(self.domain.in_domain_col))
+        rows = self._get_model_input(chunk)[columns].dropna(subset=[self.target_col])
+        try:
+            # Columns are read as text, see `_iter_chunks`.
+            rows[self.target_col] = pd.to_numeric(rows[self.target_col])
+        except ValueError as exc:
+            raise ValueError(
+                f"Target column `{self.target_col}` is not numeric: {exc}. "
+                "Set `InferencePipeline.do_evaluate = False` to predict without it."
+            ) from exc
+        return rows
 
-        if self.smiles_col not in dataset.columns:
-            raw_smiles_col = DataInterface.get_smiles_col_in_raw(dataset)
-            dataset = dataset.rename(columns={raw_smiles_col: self.smiles_col})
-
-        if self.target_col not in dataset.columns:
+    def _resolve_column_renames(self) -> dict[str, str]:
+        """Return the renames of raw SMILES and label columns, read from the header."""
+        header = pd.read_csv(self.dataset_path, nrows=0)
+        renames = {}
+        if self.smiles_col not in header.columns:
+            renames[DataInterface.get_smiles_col_in_raw(header)] = self.smiles_col
+        if self.target_col not in header.columns:
             try:
-                raw_target_col = DataInterface.get_label_col_in_raw(dataset)
-                dataset = dataset.rename(columns={raw_target_col: self.target_col})
+                renames[DataInterface.get_label_col_in_raw(header)] = self.target_col
             except ValueError:
                 pass
+        self.has_target = self.target_col in header.rename(columns=renames).columns
+        return renames
 
-        return self._clean_smiles(dataset)
+    def _iter_chunks(self, renames: dict[str, str]) -> Iterator[pd.DataFrame]:
+        """Yield the dataset in chunks of `batch_size` rows, or whole if it is None.
+
+        Values are read as text, so every chunk writes its columns back unchanged:
+        a type inferred per chunk could format the same column differently.
+        """
+        reader = pd.read_csv(self.dataset_path, dtype=str, chunksize=self.batch_size)
+        chunks = [reader] if self.batch_size is None else reader
+        for chunk in chunks:
+            yield chunk.rename(columns=renames)
 
     def _clean_smiles(self, df: pd.DataFrame) -> pd.DataFrame:
         """Add `<smiles_col>_clean` with SMILES cleaned as for training; invalid ones are NaN."""
         df[self.clean_smiles_col] = df[self.smiles_col].apply(get_clean_smiles)
-        n_invalid = int(df[self.clean_smiles_col].isna().sum())
-        if n_invalid:
-            logging.warning(
-                f"{n_invalid} input SMILES could not be cleaned; their predictions are left empty."
-            )
         return df
 
     def _get_model_input(self, df: pd.DataFrame) -> pd.DataFrame:
@@ -202,20 +269,40 @@ class InferencePipeline:
             )
         self.label_name = predictor.task
         predictor.set_column_ids(self.smiles_col, self.source_col, self.target_col)
+        featurizer = predictor.get_featurizer()
+        if featurizer is not None:
+            # New molecules rarely repeat, so caching them would only hold every row in
+            # memory and rewrite the whole disk cache once per chunk.
+            featurizer.disable_cache()
         return predictor
 
-    def _align_source_labels(
-        self, df: pd.DataFrame, predictor: PredictorBase
-    ) -> pd.DataFrame:
-        """Match source labels to the endpoint map of attributed predictors."""
+    def _resolve_source_alignment(self, predictor: PredictorBase) -> Optional[str]:
+        """Check the source labels against the endpoint map of attributed predictors.
+
+        Returns the source to put in every row when the labels do not match a model
+        with a single source, or None to keep them. Raises if they cannot be matched.
+        """
         endpoint_ohe_map = getattr(predictor, "endpoint_ohe_map", None)
         if not endpoint_ohe_map:
-            return df
+            return None
+        if self.source_col not in pd.read_csv(self.dataset_path, nrows=0).columns:
+            raise ValueError(
+                f"Attributed model needs a `{self.source_col}` column in the inference dataset."
+            )
 
         expected_sources = set(endpoint_ohe_map.keys())
-        observed_sources = set(df[self.source_col].astype(str).unique())
+        observed_sources: set[str] = set()
+        # Only the source column, in chunks: a cheap pass that keeps the unique labels.
+        reader = pd.read_csv(
+            self.dataset_path,
+            usecols=[self.source_col],
+            dtype=str,
+            chunksize=self.batch_size or 1_000_000,
+        )
+        for chunk in reader:
+            observed_sources.update(chunk[self.source_col].astype(str).unique())
         if observed_sources.issubset(expected_sources):
-            return df
+            return None
 
         if len(expected_sources) == 1:
             inferred_source = next(iter(expected_sources))
@@ -223,9 +310,7 @@ class InferencePipeline:
                 "Input source labels do not match model endpoint map; "
                 f"using single available source `{inferred_source}` for all rows."
             )
-            aligned = df.copy()
-            aligned[self.source_col] = inferred_source
-            return aligned
+            return inferred_source
 
         raise ValueError(
             "Input source labels do not match model endpoint map. "
@@ -236,7 +321,8 @@ class InferencePipeline:
         self, df: pd.DataFrame, predictor: PredictorBase
     ) -> pd.DataFrame:
         model_input = self._get_model_input(df)
-        preds = predictor.predict(model_input)
+        # A chunk may hold only invalid SMILES; featurizers cannot take an empty list.
+        preds = predictor.predict(model_input) if len(model_input) else []
         if len(preds) != len(model_input):
             raise RuntimeError(
                 f"Prediction length mismatch: {len(preds)} predictions for {len(model_input)} rows"
@@ -313,11 +399,13 @@ class InferencePipeline:
         df.loc[model_input.index, nearest_col] = scores[
             self.domain.nearest_col
         ].to_numpy()
+        return df
 
-        n_in_domain = int(scores[self.domain.in_domain_col].sum())
+    def _log_domain_summary(self, n_in_domain: int, n_scored: int) -> None:
+        """Log how many molecules are in the domain, and the model's calibration."""
         logging.info(
             f"Applicability domain `{self.domain.get_cache_key()}`: {n_in_domain} of "
-            f"{len(scores)} molecules in domain (threshold {self.domain.threshold_:.3f})."
+            f"{n_scored} molecules in domain (threshold {self.domain.threshold_:.3f})."
         )
         calibration = self.data_interface.load_domain_calibration(
             self.model_cache_key, self.data_cache_key, self.domain.get_cache_key()
@@ -325,13 +413,6 @@ class InferencePipeline:
         if calibration:
             logging.info("Calibration on the test set of `model.pkl`:")
             log_calibration(calibration)
-        return df
-
-    def _save_predictions(self, results: pd.DataFrame) -> None:
-        self.out_dir.mkdir(parents=True, exist_ok=True)
-        if self.do_append_to_input_file:
-            results.to_csv(self.dataset_path, index=False)
-        results.to_csv(self.predictions_path, index=False)
 
     def _save_metrics(self, metrics: dict) -> None:
         self.out_dir.mkdir(parents=True, exist_ok=True)
@@ -368,6 +449,10 @@ class InferencePipeline:
             raise ValueError("`model_cache_key` must be provided")
         if not self.data_cache_key:
             raise ValueError("`data_cache_key` must be provided")
+        if self.batch_size is not None and self.batch_size < 1:
+            raise ValueError(
+                f"`batch_size` must be positive or None. Got: {self.batch_size}"
+            )
 
     def _log_pipeline_start(self) -> None:
         logging.info(datetime.now().strftime("%Y-%m-%d-%H-%M-%S"))
@@ -388,4 +473,5 @@ class InferencePipeline:
             )
         )
         logging.info(f"* Task setting: {self.task_setting}")
+        logging.info(f"* Batch size: {self.batch_size}")
         logging.info(f"* Output dir: {self.out_dir}")

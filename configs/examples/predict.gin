@@ -24,6 +24,7 @@ InferencePipeline.target_col = 'y'
 # Runtime behavior
 InferencePipeline.do_evaluate = True            # the input has `y` labels, so metrics can be computed
 InferencePipeline.override_cache = False
+InferencePipeline.batch_size = 50000         # rows per chunk; None reads the whole input at once
 
 # Applicability domain: adds `<label>_ad_similarity`, `<label>_ad_in_domain` and
 # `<label>_ad_nearest_smiles` columns, and in/out-of-domain metrics when evaluating.

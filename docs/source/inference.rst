@@ -125,6 +125,10 @@ Settings
    * - ``fit_domain_if_missing``
      - ``True``
      - Fit a missing domain on the cached split. If ``False``, a missing domain stops inference before predicting.
+   * - ``batch_size``
+     - ``50000``
+     - Rows read, featurized and predicted at a time, so memory does not grow with the input size. ``None`` reads
+       the whole input at once. The output does not depend on it. Featurizer caching is off during inference.
 
 Output
 ------

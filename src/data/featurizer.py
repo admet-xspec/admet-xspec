@@ -60,6 +60,13 @@ class FeaturizerBase(abc.ABC):
             state.pop(attr, None)
         self.__dict__.update(state)
 
+    def disable_cache(self) -> None:
+        """Bypass the cache here and in nested featurizers, e.g. those of `PropertyEcfpFeaturizer`."""
+        self.cache_enabled = False
+        for value in vars(self).values():
+            if isinstance(value, FeaturizerBase):
+                value.disable_cache()
+
     def make_scaler(self) -> TransformerMixin | None:
         """Return an unfitted scaler for this featurizer's output, or None.
 
