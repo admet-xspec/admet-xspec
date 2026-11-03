@@ -145,18 +145,22 @@ Here is the portion covering the distribution for the LightGBM classifier, as an
 
    ProcessingPipeline.params_distribution = {
    'n_estimators': ('int_log', 100, 2000),
-   'max_depth': ('int', 2, 50),
-   'num_leaves': ('int', 20, 200),
-   'min_child_samples': ('int', 10, 100),
-   'learning_rate': ('categorical', [0.01, 0.05, 0.1])
+   'learning_rate': ('float_log', 0.01, 0.2),
+   'num_leaves': ('int_log', 8, 256),
+   'min_child_samples': ('int_log', 3, 100),
+   'colsample_bytree': ('float', 0.05, 1.0),
+   'subsample': ('float', 0.5, 1.0),
+   'reg_lambda': ('float_log', 0.001, 10.0),
+   'reg_alpha': ('float_log', 0.001, 10.0)
    }
 
    ProcessingPipeline.n_optim_cv_folds = 5
-   ProcessingPipeline.n_optim_iter = 100
+   ProcessingPipeline.n_optim_iter = 250
    ProcessingPipeline.target_metric = 'roc_auc'
 
 The ``params_distribution`` dictionary maps each hyperparameter to be optimized onto a tuple describing the
-distribution to sample from. The optimization uses `Optuna <https://optuna.org/>`_ (TPE sampler), and each tuple is
+distribution to sample from. Sampled values override the predictor's ``params``; the ones not searched keep their
+config values (e.g. LightGBM's ``subsample_freq = 1``, without which ``subsample`` has no effect). The optimization uses `Optuna <https://optuna.org/>`_ (TPE sampler), and each tuple is
 translated into an Optuna ``suggest_*`` call:
 
 .. list-table::

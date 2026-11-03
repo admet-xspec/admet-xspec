@@ -192,10 +192,14 @@ class ScikitPredictorBase(abc.ABC):
         }
 
     def set_hyperparameters(self, params: dict[str, Any]) -> None:
-        """Validate and apply estimator hyperparameters."""
+        """Validate and apply estimator hyperparameters on top of the current ones.
+
+        Params not in `params` keep their values, so the config params a search space
+        leaves out (e.g. LightGBM's `subsample_freq`) survive optimization.
+        """
         if self.model is None:
             self.model = self._new_model()
-        params = self._without_thread_param(params)
+        params = {**self.params, **self._without_thread_param(params)}
         model_params = self.model.get_params()
         unknown = [key for key in params if key not in model_params]
         if unknown:
@@ -203,5 +207,5 @@ class ScikitPredictorBase(abc.ABC):
                 f"Model {self.model.__class__.__name__} does not accept hyperparameter(s) {unknown}."
             )
         # Persist so params survive re-creating the model in `train`.
-        self.params = dict(params)
+        self.params = params
         self.model.set_params(**params)

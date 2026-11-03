@@ -1,9 +1,16 @@
+# `max_depth` stays at -1 and `num_leaves` controls tree size, as LightGBM
+# recommends: with both searched, a shallow depth would cap the leaves.
+# `subsample` only takes effect with `subsample_freq` >= 1, which the predictor
+# config fixes at 1.
 ProcessingPipeline.params_distribution = {
     'n_estimators': ('int_log', 100, 2000),
-    'max_depth': ('int', 2, 50),
-    'num_leaves': ('int', 20, 200),
-    'min_child_samples': ('int', 10, 100),
-    'learning_rate': ('categorical', [0.01, 0.05, 0.1])
+    'learning_rate': ('float_log', 0.01, 0.2),
+    'num_leaves': ('int_log', 8, 256),
+    'min_child_samples': ('int_log', 3, 100),
+    'colsample_bytree': ('float', 0.05, 1.0),
+    'subsample': ('float', 0.5, 1.0),
+    'reg_lambda': ('float_log', 0.001, 10.0),
+    'reg_alpha': ('float_log', 0.001, 10.0)
     }
 
 ProcessingPipeline.n_optim_cv_folds = 5
