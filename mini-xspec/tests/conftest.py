@@ -154,3 +154,64 @@ def forest_bundle(tmp_path) -> Path:
         reference=reference,
         thread_param="n_jobs",
     )
+
+
+def make_domain_bundle(
+    directory: Path, with_support: bool = True, threshold: float = 0.2
+) -> Path:
+    """A bundle carrying an applicability domain, optionally with a support grid.
+
+    `with_support=False` reproduces a bundle exported before the continuous score.
+    """
+    spec = {"kind": "ecfp", "radius": 2, "n_bits": 128, "count": False}
+    estimator, smiles = _fit(LinearRegression(), spec, classification=False)
+    featurizer = featurizer_from_spec(spec)
+    X = featurizer.featurize(smiles).astype(np.float32)
+    reference = pd.DataFrame({"smiles": smiles, "prediction": estimator.predict(X)})
+    bits = featurizer.featurize(smiles) > 0
+
+    arrays = {
+        "domain_reference_bits": np.packbits(bits, axis=1),
+        "domain_reference_counts": bits.sum(axis=1).astype(np.float32),
+        "domain_reference_smiles": np.asarray(smiles, dtype=str),
+    }
+    domain_spec: Dict[str, Any] = {
+        "kind": "tanimoto_knn",
+        "featurizer": spec,
+        "n_bits": 128,
+        "k": 3,
+        "threshold": threshold,
+        "threshold_percentile": 5.0,
+        "chunk_size": 2048,
+        "n_reference_molecules": len(smiles),
+    }
+    if with_support:
+        rng = np.random.default_rng(0)
+        loo = rng.beta(2.0, 2.0, 2000).astype(np.float32)
+        n = 1001
+        grid = np.percentile(loo, np.linspace(0.0, 100.0, n)).astype(float)
+        grid[int(round(0.05 * (n - 1)))] = threshold
+        arrays["domain_support_grid"] = np.maximum.accumulate(grid)
+        domain_spec["support_grid_size"] = n
+
+    return _write_bundle(
+        directory,
+        estimator,
+        spec,
+        task="domain_endpoint",
+        task_setting="regression",
+        reference=reference,
+        applicability_domain=domain_spec,
+        arrays=arrays,
+    )
+
+
+@pytest.fixture
+def domain_bundle(tmp_path) -> Path:
+    return make_domain_bundle(tmp_path / "domain")
+
+
+@pytest.fixture
+def legacy_domain_bundle(tmp_path) -> Path:
+    """A bundle whose domain predates the continuous applicability score."""
+    return make_domain_bundle(tmp_path / "legacy", with_support=False)

@@ -324,3 +324,86 @@ def test_single_source_attributed_model_needs_no_choice(tmp_path):
     # point: the source was resolved and the one-hot column was appended.
     with pytest.raises(ValueError, match="expects 167 features"):
         predictor.predict(["CCO"])
+
+
+
+# --- continuous applicability score ---
+
+
+def test_prediction_carries_a_support_column(domain_bundle):
+    predictor = Predictor.from_bundle(domain_bundle)
+    result = predictor.predict(["CCO", "CCCCCCCCCCCCCCCC", "c1ccccc1"])
+
+    support = result["domain_endpoint_ad_support"]
+    assert support.notna().all()
+    assert support.between(0.0, 1.0).all()
+
+
+def test_support_cutoff_matches_the_in_domain_flag_end_to_end(domain_bundle):
+    predictor = Predictor.from_bundle(domain_bundle)
+    result = predictor.predict(
+        ["CCO", "CCCO", "c1ccccc1", "CCCCCCCCCCCCCCCC", "[Na+].[Cl-]", "CCBr"]
+    )
+    scored = result[result["error"].isna()]
+
+    in_domain = scored["domain_endpoint_ad_in_domain"].astype(bool)
+    assert ((scored["domain_endpoint_ad_support"] >= 0.05) == in_domain).all()
+
+
+def test_support_ranks_with_the_similarity_score(domain_bundle):
+    predictor = Predictor.from_bundle(domain_bundle)
+    result = predictor.predict(
+        ["CCO", "CCCCCO", "CCCCCCCCCCCCCCCC", "c1ccccc1", "Oc1ccccc1", "CCBr"]
+    )
+    ordered = result.sort_values("domain_endpoint_ad_similarity")
+    assert ordered["domain_endpoint_ad_support"].is_monotonic_increasing
+
+
+def test_unparseable_rows_get_no_support(domain_bundle):
+    predictor = Predictor.from_bundle(domain_bundle)
+    result = predictor.predict(["CCO", "not-a-molecule"])
+
+    assert pd.isna(result.loc[1, "domain_endpoint_ad_support"])
+    assert pd.notna(result.loc[0, "domain_endpoint_ad_support"])
+
+
+def test_bundles_without_a_grid_still_load_and_omit_the_column(legacy_domain_bundle):
+    """A bundle exported before the score existed must not grow a guessed one."""
+    predictor = Predictor.from_bundle(legacy_domain_bundle)
+    result = predictor.predict(["CCO", "c1ccccc1"])
+
+    assert "domain_endpoint_ad_support" not in result.columns
+    assert "domain_endpoint_ad_in_domain" in result.columns
+    assert not predictor.domain.has_support
+
+
+def test_with_domain_false_drops_the_support_column(domain_bundle):
+    predictor = Predictor.from_bundle(domain_bundle, with_domain=False)
+    result = predictor.predict(["CCO"])
+    assert not [c for c in result.columns if c.endswith("_ad_support")]
+
+
+def test_predictor_set_support_matches_single_model_support(domain_bundle, tmp_path):
+    root = tmp_path / "panel"
+    root.mkdir()
+    shutil.copytree(domain_bundle, root / "domain")
+
+    smiles = ["CCO", "c1ccccc1", "CCCCCCCCCCCCCCCC", "CCBr"]
+    alone = Predictor.from_bundle(domain_bundle).predict(smiles)
+    panel = PredictorSet.from_directory(root).predict(smiles)
+
+    pd.testing.assert_series_equal(
+        alone["domain_endpoint_ad_support"], panel["domain_endpoint_ad_support"]
+    )
+
+
+def test_a_decreasing_support_grid_is_rejected(tmp_path):
+    from conftest import make_domain_bundle
+
+    bundle_dir = make_domain_bundle(tmp_path / "bad")
+    arrays = dict(np.load(bundle_dir / "arrays.npz", allow_pickle=False))
+    arrays["domain_support_grid"] = arrays["domain_support_grid"][::-1]
+    np.savez_compressed(bundle_dir / "arrays.npz", **arrays)
+
+    with pytest.raises(ValueError, match="non-decreasing"):
+        Predictor.from_bundle(bundle_dir)

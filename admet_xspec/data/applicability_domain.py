@@ -24,6 +24,12 @@ from admet_xspec.predictor.predictor_base import PredictorBase
 # Subsets smaller than this get no metrics; most metrics are undefined below it.
 _MIN_SUBSET_SIZE = 2
 
+# Percentile knots of the continuous applicability score. The score is the inverse
+# of `np.percentile` over the reference molecules' leave-one-out similarities, so
+# `ad_support` reads as "better supported than this fraction of the training set".
+# 0.1-percentile resolution; 1001 float64 knots is ~8 KB in a bundle.
+SUPPORT_GRID_PERCENTILES = np.linspace(0.0, 100.0, 1001)
+
 
 class ApplicabilityDomainBase(abc.ABC):
     """Base class for applicability domains, fitted on a training set.
@@ -36,6 +42,7 @@ class ApplicabilityDomainBase(abc.ABC):
 
     score_col = "ad_similarity"
     in_domain_col = "ad_in_domain"
+    support_col = "ad_support"
     nearest_col = "ad_nearest_smiles"
 
     def __init__(self, reference_sources: Optional[List[str]] = None) -> None:
@@ -94,6 +101,13 @@ class TanimotoKnnDomain(ApplicabilityDomainBase):
     A molecule is in the domain if its score is at least the `threshold_percentile`-th
     percentile of the leave-one-out scores of the reference molecules themselves,
     so by default 95% of the training set is in the domain.
+
+    `ad_support` re-expresses the same similarity on a 0-1 scale: the fraction of
+    reference molecules a query is at least as well supported as. Unlike the raw
+    similarity, whose distribution differs widely between endpoints, this number
+    means the same thing everywhere, and `ad_support >= threshold_percentile / 100`
+    is exactly `ad_in_domain`. It measures support, not accuracy: it tracks error
+    well in aggregate and weakly for any single molecule.
 
     Args:
         featurizer: Binary fingerprint featurizer; its disk cache is not used.
@@ -164,11 +178,60 @@ class TanimotoKnnDomain(ApplicabilityDomainBase):
         self.reference_score_quantiles_ = {
             f"p{q}": float(np.percentile(loo_scores, q)) for q in (5, 25, 50, 75, 95)
         }
+        self.support_grid_ = self._build_support_grid(loo_scores)
         logging.info(
             f"{self.name}: fitted on {len(unique_smiles)} molecules, "
             f"threshold {self.threshold_:.3f} (percentile {self.threshold_percentile:g})."
         )
         return self
+
+    # --- continuous applicability score ---
+
+    def _build_support_grid(self, loo_scores: np.ndarray) -> np.ndarray:
+        """Return the similarity at each knot of `SUPPORT_GRID_PERCENTILES`."""
+        grid = np.percentile(loo_scores, SUPPORT_GRID_PERCENTILES).astype(float)
+        # Pin the knot at `threshold_percentile` to `threshold_` itself. Both come
+        # from `np.percentile`, but the vectorised call interpolates in float64
+        # while the scalar one keeps the scores' float32, and the two differ by
+        # ~1e-8 -- enough to put a molecule on the wrong side of the cut-off.
+        matches = np.flatnonzero(SUPPORT_GRID_PERCENTILES == self.threshold_percentile)
+        if len(matches):
+            grid[matches[0]] = self.threshold_
+        # `np.interp` needs non-decreasing knots; ties in the scores can break that
+        # after the pin above.
+        return np.maximum.accumulate(grid)
+
+    def _support_grid(self) -> np.ndarray:
+        """Return the support grid, rebuilding it for domains fitted before it existed."""
+        grid = getattr(self, "support_grid_", None)
+        if grid is None:
+            logging.info(
+                f"{self.name}: this domain predates the continuous applicability "
+                "score; recomputing its leave-one-out distribution once."
+            )
+            bits = np.unpackbits(self.reference_bits_, axis=1, count=self.n_bits_)
+            similarities, _ = self._knn(bits.astype(bool), exclude_self=True)
+            grid = self._build_support_grid(similarities.mean(axis=1))
+            self.support_grid_ = grid
+        return np.asarray(grid, dtype=float)
+
+    def support(self, scores: np.ndarray) -> np.ndarray:
+        """Return the 0-1 applicability score of each similarity."""
+        scores = np.asarray(scores, dtype=float)
+        values = np.interp(
+            scores, self._support_grid(), SUPPORT_GRID_PERCENTILES / 100.0
+        )
+        # The identity `ad_support >= threshold_percentile / 100` <-> `ad_in_domain`
+        # is what lets the boolean keep working. Enforce it rather than leave it to
+        # the interpolation: ties in the grid can otherwise shift a molecule sitting
+        # on the threshold across the cut-off.
+        cut = self.threshold_percentile / 100.0
+        values = np.where(
+            scores >= self.threshold_,
+            np.maximum(values, cut),
+            np.minimum(values, np.nextafter(cut, 0.0)),
+        )
+        return np.clip(values, 0.0, 1.0)
 
     def score(self, smiles: List[str]) -> pd.DataFrame:
         if not self.is_fitted:
@@ -178,6 +241,7 @@ class TanimotoKnnDomain(ApplicabilityDomainBase):
                 {
                     self.score_col: pd.Series(dtype=float),
                     self.in_domain_col: pd.Series(dtype=bool),
+                    self.support_col: pd.Series(dtype=float),
                     self.nearest_col: pd.Series(dtype=object),
                 }
             )
@@ -192,6 +256,7 @@ class TanimotoKnnDomain(ApplicabilityDomainBase):
             {
                 self.score_col: scores.astype(float),
                 self.in_domain_col: scores >= self.threshold_,
+                self.support_col: self.support(scores),
                 self.nearest_col: self.reference_smiles_[top_indices[:, 0]],
             }
         )
@@ -303,6 +368,21 @@ def calibrate_domain(
     similarity = scores[domain.score_col].to_numpy()
     in_domain = scores[domain.in_domain_col].to_numpy()
 
+    # Metrics by decile of the continuous score. Unlike `similarity_bins`, these
+    # edges are fixed by the training set, so they are comparable across models.
+    support_deciles = []
+    if domain.support_col in scores:
+        support = scores[domain.support_col].to_numpy()
+        for lower in range(10):
+            low, high = lower / 10.0, (lower + 1) / 10.0
+            mask = (support >= low) & (support < high if lower < 9 else support <= 1.0)
+            support_deciles.append(
+                {
+                    "support_range": [low, high],
+                    **subset_metrics(predictor, y_true, preds, mask),
+                }
+            )
+
     bins = []
     if len(test_df) >= n_bins:
         quantile_bins = pd.qcut(similarity, n_bins, duplicates="drop")
@@ -329,6 +409,7 @@ def calibrate_domain(
         "fraction_in_domain": float(in_domain.mean()) if len(in_domain) else None,
         "in_domain": subset_metrics(predictor, y_true, preds, in_domain),
         "out_of_domain": subset_metrics(predictor, y_true, preds, ~in_domain),
+        "support_deciles": support_deciles,
         "similarity_bins": bins,
     }
 

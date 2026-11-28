@@ -109,6 +109,7 @@ Returns one row per input, in input order:
 | `<task>_class` | classifiers only: the hard label at the model's threshold |
 | `<task>_ad_similarity` | applicability-domain score, if the bundle has a domain |
 | `<task>_ad_in_domain` | whether that score reaches the domain's threshold |
+| `<task>_ad_support` | continuous 0-1 applicability score |
 | `<task>_ad_nearest_smiles` | nearest training molecule |
 | `error` | why a row has no prediction, or `None` |
 
@@ -156,6 +157,50 @@ Pass `n_threads=1` if you need exactly repeatable output.
 
 **Threading.** `n_threads` sets the estimator's own thread budget where it has one. Inside
 a request handler or a worker pool, pass `n_threads=1`.
+
+### The continuous applicability score
+
+`ad_similarity` is a raw mean Tanimoto. It is already bounded 0-1, but it is **not
+comparable between endpoints**: its distribution depends on how diverse each training
+set happens to be. A raw 0.55 is the 76th percentile of the iDILI training set and the
+22nd of hERG's. The same number, meaning opposite things.
+
+`ad_support` fixes that. It is the fraction of training molecules a query is at least as
+well supported as, so it reads the same way everywhere:
+
+```
+                       raw similarity      ad_support
+iDILI-MT                        0.428           0.506
+hERG_IC50                       0.456           0.136
+hlm                             0.289           0.025
+LogD_MoleculeNet                0.478           0.383
+```
+
+That is one molecule (nicotine). The raw numbers look interchangeable; the support
+scores say it is a median iDILI training molecule, far outside hlm, and marginal for
+hERG.
+
+`ad_support >= 0.05` is exactly `ad_in_domain`, because the in-domain threshold is the
+5th percentile. The boolean is a slice of the score, so anything reading it keeps
+working.
+
+**It measures support, not accuracy.** Pooled over the eleven models in the training
+repository's cache, with each model's loss scaled to its own median:
+
+```
+ad_support decile    0.0   0.2   0.4   0.6   0.8   0.9
+relative loss       3.68  2.41  1.44  1.28  0.96  0.76
+```
+
+Monotone, about a 5x spread. But the per-molecule rank correlation with error is only
+about -0.2 (range -0.08 to -0.52), so it is dependable across a batch and weak on any
+single compound. Treat a low score as "check this one", not as an error bar. Note also
+that converting to percentiles cannot improve how well the number tracks error --
+Spearman is rank-based, so raw and support correlate with error identically. What the
+transform buys is a number that means the same thing on every endpoint.
+
+Bundles exported before the score existed carry no grid and report no `ad_support`
+column rather than a guessed one; re-export them to get it.
 
 **Memory.** The applicability domain carries the training set's fingerprints. Pass
 `with_domain=False` if you do not need domain columns.

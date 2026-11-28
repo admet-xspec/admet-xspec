@@ -211,6 +211,9 @@ def domain_spec(
         "threshold_percentile": float(domain.threshold_percentile),
         "chunk_size": int(domain.chunk_size),
         "n_reference_molecules": int(len(domain.reference_smiles_)),
+        # Knot count of the continuous score's grid; the percentiles themselves are
+        # `linspace(0, 100, n)`, so only the similarity values need storing.
+        "support_grid_size": int(len(domain._support_grid())),
     }
     arrays = {
         "domain_reference_bits": np.asarray(domain.reference_bits_, dtype=np.uint8),
@@ -220,6 +223,7 @@ def domain_spec(
         # A unicode array, not an object array, so the archive reads back without
         # enabling pickle.
         "domain_reference_smiles": np.asarray(domain.reference_smiles_, dtype=str),
+        "domain_support_grid": np.asarray(domain._support_grid(), dtype=np.float64),
     }
     return spec, arrays
 

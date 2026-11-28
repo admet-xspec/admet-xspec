@@ -301,6 +301,72 @@ def test_applicability_domain_round_trips(tmp_path):
         scored[f"{loaded.task}_ad_nearest_smiles"].to_numpy(),
         expected["ad_nearest_smiles"].to_numpy(),
     )
+    np.testing.assert_allclose(
+        scored[f"{loaded.task}_ad_support"].to_numpy(dtype=float),
+        expected["ad_support"].to_numpy(),
+        rtol=0,
+        atol=0,
+    )
+
+
+def test_support_score_round_trips_and_keeps_the_in_domain_identity(tmp_path):
+    """The 0-1 score a bundle reports is the one the training pipeline computes."""
+    frame = _training_frame()
+    predictor = _build(LightGbmRegressor, MaccsFeaturizer(), classification=False)
+    domain = TanimotoKnnDomain(featurizer=EcfpFeaturizer(n_bits=256), k=3)
+    domain.fit(frame["smiles"].tolist())
+
+    bundle_dir = export_bundle(
+        predictor, tmp_path / "support", name="support", domain=domain
+    )
+    loaded = Predictor.from_bundle(bundle_dir, n_threads=1)
+    assert loaded.domain.has_support
+
+    np.testing.assert_allclose(
+        np.asarray(loaded.domain.support_grid, dtype=float),
+        np.asarray(domain._support_grid(), dtype=float),
+        rtol=0,
+        atol=0,
+    )
+    # Both sides must put the threshold at the same place on the 0-1 scale.
+    assert loaded.domain.support(np.array([domain.threshold_]))[0] == 0.05
+    assert domain.support(np.array([domain.threshold_]))[0] == 0.05
+
+    result = loaded.predict(TEST_SMILES)
+    scored = result[result[f"{loaded.task}_ad_similarity"].notna()]
+    support = scored[f"{loaded.task}_ad_support"].to_numpy(dtype=float)
+    in_domain = scored[f"{loaded.task}_ad_in_domain"].to_numpy(dtype=bool)
+    np.testing.assert_array_equal(support >= 0.05, in_domain)
+
+
+def test_support_is_the_training_percentile_it_claims_to_be(tmp_path):
+    """`ad_support` must equal the fraction of training molecules scoring no higher."""
+    frame = _training_frame()
+    domain = TanimotoKnnDomain(featurizer=EcfpFeaturizer(n_bits=256), k=3)
+    domain.fit(frame["smiles"].tolist())
+
+    reference = domain.reference_smiles_.tolist()
+    loo, _ = domain._knn(domain._fingerprints(reference), exclude_self=True)
+    loo = loo.mean(axis=1)
+
+    probes = np.percentile(loo, [10, 30, 50, 70, 90])
+    empirical = np.array([(loo <= value).mean() for value in probes])
+    np.testing.assert_allclose(domain.support(probes), empirical, atol=0.02)
+
+
+def test_support_survives_a_domain_fitted_before_the_score_existed(tmp_path):
+    """Old cached domains recompute the grid instead of refusing to score."""
+    frame = _training_frame()
+    domain = TanimotoKnnDomain(featurizer=EcfpFeaturizer(n_bits=256), k=3)
+    domain.fit(frame["smiles"].tolist())
+    expected = domain.support(np.array([domain.threshold_, 1.0]))
+
+    del domain.support_grid_  # as unpickling an older cached domain would leave it
+    assert not hasattr(domain, "support_grid_")
+
+    np.testing.assert_allclose(
+        domain.support(np.array([domain.threshold_, 1.0])), expected, rtol=0, atol=0
+    )
 
 
 def test_bundle_holds_no_first_party_classes(tmp_path):

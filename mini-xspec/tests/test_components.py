@@ -162,7 +162,13 @@ def test_unknown_featurizer_kind_lists_the_known_ones():
 # --- applicability domain ---
 
 
-def _domain(k: int = 3, threshold: float = 0.2) -> TanimotoKnnDomain:
+def _support_grid(lo: float = 0.0, hi: float = 1.0, n: int = 1001):
+    """A linear grid, so support is a predictable function of similarity."""
+    return np.linspace(lo, hi, n)
+
+
+def _domain(k: int = 3, threshold: float = 0.2, support_grid=None,
+            threshold_percentile: float = 5.0) -> TanimotoKnnDomain:
     featurizer = featurizer_from_spec({"kind": "ecfp", "radius": 2, "n_bits": 256})
     reference_smiles = ["CCO", "CCCO", "CCCCO", "c1ccccc1", "Cc1ccccc1", "Oc1ccccc1"]
     bits = featurizer.featurize(reference_smiles) > 0
@@ -174,7 +180,120 @@ def _domain(k: int = 3, threshold: float = 0.2) -> TanimotoKnnDomain:
         n_bits=256,
         k=k,
         threshold=threshold,
+        support_grid=support_grid,
+        threshold_percentile=threshold_percentile,
     )
+
+
+# --- continuous applicability score ---
+
+
+def _fitted_grid(percentile: float = 5.0, n: int = 1001, seed: int = 0):
+    """Build a grid the way the training side does, from a score distribution.
+
+    Returns the grid and the threshold its knot is pinned to, so tests exercise the
+    real construction rather than a hand-made curve.
+    """
+    rng = np.random.default_rng(seed)
+    loo = rng.beta(2.0, 2.0, 4000).astype(np.float32)
+    threshold = float(np.percentile(loo, percentile))
+    grid = np.percentile(loo, np.linspace(0.0, 100.0, n)).astype(float)
+    grid[int(round(percentile / 100.0 * (n - 1)))] = threshold
+    return np.maximum.accumulate(grid), threshold
+
+
+def test_domain_without_a_grid_reports_no_support():
+    domain = _domain()
+    assert not domain.has_support
+    assert "ad_support" not in domain.score(["CCO"])
+
+
+def test_support_is_reported_when_the_bundle_has_a_grid():
+    grid, threshold = _fitted_grid()
+    domain = _domain(threshold=threshold, support_grid=grid)
+    values = domain.score(["CCO", "CCCCCCCCCCCC"])["ad_support"]
+    assert values.dtype.kind == "f"
+    assert ((values >= 0.0) & (values <= 1.0)).all()
+
+
+def test_support_spans_the_unit_interval():
+    grid, threshold = _fitted_grid()
+    domain = _domain(threshold=threshold, support_grid=grid)
+    assert domain.support(np.array([-1.0, 2.0])).tolist() == [0.0, 1.0]
+    assert domain.support(np.array([grid[0], grid[-1]])).tolist() == [0.0, 1.0]
+
+
+def test_support_is_monotone_in_similarity():
+    grid, threshold = _fitted_grid()
+    domain = _domain(threshold=threshold, support_grid=grid)
+    assert np.all(np.diff(domain.support(np.linspace(0.0, 1.0, 500))) >= 0)
+
+
+def test_support_tracks_the_percentile_it_claims_to_report():
+    """`ad_support` must be the fraction of reference molecules scoring no higher."""
+    rng = np.random.default_rng(0)
+    loo = rng.beta(2.0, 2.0, 4000).astype(np.float32)
+    grid, threshold = _fitted_grid()
+    domain = _domain(threshold=threshold, support_grid=grid)
+
+    probes = np.quantile(loo, [0.1, 0.3, 0.5, 0.7, 0.9])
+    empirical = np.array([(loo <= value).mean() for value in probes])
+    np.testing.assert_allclose(domain.support(probes), empirical, atol=0.01)
+
+
+def test_support_cutoff_is_exactly_the_in_domain_flag():
+    """The identity the whole construction exists to preserve."""
+    grid, threshold = _fitted_grid()
+    domain = _domain(threshold=threshold, support_grid=grid)
+    probes = np.concatenate(
+        [
+            np.linspace(0.0, 1.0, 5000),
+            np.array(
+                [
+                    threshold,
+                    np.nextafter(threshold, 0.0),
+                    np.nextafter(threshold, 1.0),
+                ]
+            ),
+        ]
+    )
+    np.testing.assert_array_equal(
+        domain.support(probes) >= 0.05, probes >= domain.threshold
+    )
+
+
+def test_support_at_the_threshold_is_the_threshold_percentile():
+    grid, threshold = _fitted_grid()
+    domain = _domain(threshold=threshold, support_grid=grid)
+    assert domain.support(np.array([threshold]))[0] == 0.05
+
+
+def test_ties_in_the_grid_do_not_break_the_cutoff():
+    """Duplicate molecules collapse many knots onto one similarity value."""
+    grid, threshold = _fitted_grid()
+    grid[600:] = grid[600]
+    grid = np.maximum.accumulate(grid)
+    domain = _domain(threshold=threshold, support_grid=grid)
+    probes = np.linspace(0.0, 1.0, 3000)
+    np.testing.assert_array_equal(
+        domain.support(probes) >= 0.05, probes >= domain.threshold
+    )
+
+
+def test_support_raises_without_a_grid():
+    with pytest.raises(ValueError, match="no support grid"):
+        _domain().support(np.array([0.5]))
+
+
+def test_a_decreasing_grid_is_rejected():
+    with pytest.raises(ValueError, match="non-decreasing"):
+        _domain(support_grid=[0.1, 0.9, 0.4])
+
+
+def test_empty_batch_keeps_the_support_column():
+    grid, threshold = _fitted_grid()
+    scores = _domain(threshold=threshold, support_grid=grid).score([])
+    assert len(scores["ad_support"]) == 0
 
 
 def test_domain_scores_similar_molecules_higher():
