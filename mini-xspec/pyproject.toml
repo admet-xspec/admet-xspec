@@ -1,0 +1,36 @@
+[project]
+name = "mini-xspec"
+version = "0.1.0"
+description = "Thin, dependency-light inference runtime for ADMET-XSpec model bundles"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+# Ranges, not pins: this package is meant to be installed next to whatever a host
+# project already depends on. The supported ranges are the ones exercised by CI;
+# `Predictor.verify()` is what proves a given environment reproduces the training
+# numbers, because no range can guarantee that on its own.
+dependencies = [
+    "numpy>=1.26,<3",
+    "pandas>=2.0,<3",
+    "rdkit>=2023.9",
+    "scikit-learn>=1.3,<2",
+    "joblib>=1.3",
+]
+
+[project.optional-dependencies]
+lightgbm = ["lightgbm>=4.0"]
+xgboost = ["xgboost>=2.0"]
+all = ["lightgbm>=4.0", "xgboost>=2.0"]
+
+[project.scripts]
+mini-xspec = "mini_xspec.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["mini_xspec"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

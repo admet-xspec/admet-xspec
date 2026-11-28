@@ -1,0 +1,188 @@
+# mini-xspec
+
+Run models trained with [ADMET-XSpec](../README.md) from a project that has its own
+library versions.
+
+ADMET-XSpec pins `numpy==2.3.3`, `scikit-learn==1.7.2`, `pandas==2.3.3` and more, because
+training needs to be reproducible. Inference does not need those pins, and a project that
+only wants predictions should not have to adopt them. mini-xspec is the inference half on
+its own: no gin, no Optuna, no pipelines, no caches, and version *ranges* instead of pins.
+
+```python
+from mini_xspec import Predictor
+
+logd = Predictor.from_bundle("bundles/logd")
+logd.predict(["CCO", "CC(=O)Oc1ccccc1C(=O)O"])
+```
+
+```
+                 smiles           smiles_clean error  LogD_MoleculeNet
+                    CCO                    CCO  None         -0.524316
+  CC(=O)Oc1ccccc1C(=O)O  CC(=O)Oc1ccccc1C(=O)O  None         -0.730579
+```
+
+## Install
+
+mini-xspec is not on PyPI. Install it from a checkout of the ADMET-XSpec repository, or
+straight from git:
+
+```bash
+pip install ./mini-xspec
+pip install "mini-xspec[lightgbm] @ git+https://github.com/admet-xspec/admet-xspec#subdirectory=mini-xspec"
+```
+
+Extras match the estimator the bundle holds: `lightgbm`, `xgboost`, or `all`. Random
+forests, SVMs and MLPs need nothing beyond the base dependencies.
+
+## Bundles
+
+A bundle is a directory, produced from the training repository:
+
+```bash
+python -m scripts.export_bundle \
+    --model-key LogD_MoleculeNet_LightGBM_reg_maplight_featurizer_2d9ee \
+    --data-key  scaffold_7764c_nofilter_15c7f \
+    --name logd --out bundles
+```
+
+```
+bundles/logd/
+  manifest.json      what the model is, how to featurize, provenance, versions
+  estimator.joblib   the fitted estimator, and nothing else
+  arrays.npz         scaler parameters, applicability-domain reference set
+  reference.csv      molecules with the predictions this model made at export
+```
+
+Two properties matter.
+
+**No first-party classes are pickled.** `estimator.joblib` contains only a scikit-learn,
+LightGBM or XGBoost object. The feature pipeline is described in JSON, and the scaler is
+stored as its `mean_`/`scale_` arrays rather than as a pickled transformer. So loading a
+bundle never requires ADMET-XSpec to be installed, or to still use the module paths it
+used at training time. A test asserts this: `tests/test_bundle_parity.py::test_bundle_holds_no_first_party_classes`.
+
+**Every bundle can prove it still works.** `reference.csv` holds the predictions the model
+made when it was exported. `Predictor.from_bundle` re-predicts those molecules and refuses
+to load if the numbers moved:
+
+```
+Bundle `logd` does not reproduce its reference predictions in this environment:
+18 of 20 molecules differ.
+
+                      smiles  expected    actual  matches
+       CC(=O)Oc1ccccc1C(=O)O -0.730579 -0.481726    False
+        CN1CCC[C@H]1c1cccnc1  0.432264  0.477897    False
+
+package       exported with  ->  installed here
+rdkit         2025.03.6      ->  2023.09.6
+scikit-learn  1.7.2          ->  1.5.2
+```
+
+This is not hypothetical. RDKit 2025.03 re-ordered the columns of the ErG fingerprint,
+which every MapLight model uses: under an older RDKit those features are permuted and the
+model returns confidently wrong numbers, with no error anywhere. Verification is on by
+default for that reason. Pass `verify=False` once an environment is known good.
+
+Descriptor columns are handled before it gets that far. Both descriptor featurizers are
+pinned to a fixed list of names on the training side, the bundle records that list, and
+mini-xspec computes those descriptors by name. An RDKit that cannot provide one raises on
+load, naming it, rather than quietly producing a narrower feature matrix.
+
+## Usage
+
+### One model
+
+```python
+from mini_xspec import Predictor
+
+predictor = Predictor.from_bundle("bundles/logd", n_threads=1)
+result = predictor.predict(["CCO", "not a molecule", "c1ccccc1O"])
+```
+
+Returns one row per input, in input order:
+
+| column | meaning |
+| --- | --- |
+| `smiles` | the input, unchanged |
+| `smiles_clean` | after salt stripping, neutralization and canonicalization |
+| `<task>` | the prediction: a value, or a positive-class probability |
+| `<task>_class` | classifiers only: the hard label at the model's threshold |
+| `<task>_ad_similarity` | applicability-domain score, if the bundle has a domain |
+| `<task>_ad_in_domain` | whether that score reaches the domain's threshold |
+| `<task>_ad_nearest_smiles` | nearest training molecule |
+| `error` | why a row has no prediction, or `None` |
+
+Molecules RDKit cannot parse never raise: they get an empty prediction and a reason. The
+same is true of a batch where nothing is parseable.
+
+### Several endpoints
+
+```python
+from mini_xspec import PredictorSet
+
+panel = PredictorSet.from_directory("bundles", n_threads=1)
+panel.predict(["CCO", "CC(=O)Oc1ccccc1C(=O)O"])
+```
+
+Featurization dominates the cost of a prediction, so models sharing a featurizer are fed
+one matrix instead of recomputing it each. The same is done for applicability-domain
+fingerprints. Results are identical to running the models one at a time, which is tested.
+
+### Command line
+
+```bash
+mini-xspec info    bundles/logd
+mini-xspec verify  bundles/logd
+mini-xspec predict -b bundles/logd -i molecules.csv -o predictions.csv
+mini-xspec predict -b bundles/logd -b bundles/herg -i molecules.csv   # several at once
+```
+
+## Things worth knowing
+
+**Standardization is not optional.** Models were trained on standardized SMILES, so
+`predict` applies `standardize_smiles` — the same salt stripping, neutralization and
+canonicalization the training pipeline uses — before featurizing. Skipping it silently
+shifts every prediction. `tests/test_bundle_parity.py` in the training repository asserts
+the two implementations agree bit-for-bit.
+
+One consequence to be aware of: a compound that is *entirely* a salt on RDKit's default
+list — acetic acid, maleic acid, HCl — is stripped to nothing and gets no prediction.
+This matches training, where such rows were dropped.
+
+**Random forests are not bit-reproducible across thread counts.** scikit-learn sums
+per-tree probabilities across threads, and float addition is not associative, so the last
+bit depends on scheduling (around 5e-17). Verification's default tolerance absorbs this.
+Pass `n_threads=1` if you need exactly repeatable output.
+
+**Threading.** `n_threads` sets the estimator's own thread budget where it has one. Inside
+a request handler or a worker pool, pass `n_threads=1`.
+
+**Memory.** The applicability domain carries the training set's fingerprints. Pass
+`with_domain=False` if you do not need domain columns.
+
+## Supported versions
+
+Ranges are declared in `pyproject.toml` and start from `numpy>=1.26`,
+`scikit-learn>=1.3`, `pandas>=2.0`, `rdkit>=2023.9`. A range is not a promise that the
+numbers match: scikit-learn does not guarantee pickle compatibility across minor versions,
+and RDKit changes featurization occasionally. `verify()` is the promise. Run it in the
+environment you will actually use.
+
+Verified in practice: bundles exported under Python 3.11 with numpy 2.3.3 /
+scikit-learn 1.7.2 / pandas 2.3.3 / LightGBM 4.6.0 / RDKit 2025.03.6 reproduce exactly
+under Python 3.12 with numpy 2.1.3 / scikit-learn 1.6.1 / pandas 2.2.3 / LightGBM 4.5.0 /
+RDKit 2025.03.6.
+
+## Development
+
+```bash
+pip install -e ".[all]" pytest
+pytest                                   # mini-xspec's own tests, no ADMET-XSpec needed
+```
+
+The parity tests that pin mini-xspec to the training pipeline live in the ADMET-XSpec
+repository, since they need both sides:
+
+```bash
+cd .. && pytest tests/test_bundle_parity.py
+```
