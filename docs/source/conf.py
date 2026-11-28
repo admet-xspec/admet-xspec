@@ -12,8 +12,8 @@ project = 'ADMET-XSpec'
 copyright = '2026, Rybka, Masztalerz'
 author = 'H. Rybka & K. Masztalerz'
 
-release = '1.1.0'
-version = '1.1'
+release = '1.2.0'
+version = '1.2'
 
 # -- General configuration
 

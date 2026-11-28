@@ -22,7 +22,7 @@ The repository is currently under active development.
 
 ## Documentation
 
-For usage and examples of ADMET-XSpec 1.1.0, see the
+For usage and examples of ADMET-XSpec 1.2.0, see the
 [ADMET-XSpec documentation](https://admet-xspec-docs.readthedocs.io/en/latest/index.html).
 
 ## Quick start
