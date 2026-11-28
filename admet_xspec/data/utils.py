@@ -42,21 +42,35 @@ class TanimotoCalculator:
 
         A query the featurizer cannot handle yields `None`; callers must handle it.
         """
-        distances: List[Optional[float]] = []
-        for query in queries:
-            try:
-                query_fp = self._to_bitvects(self.featurizer.featurize([query]))[0]
-                similarities = DataStructs.BulkTanimotoSimilarity(
-                    query_fp, self.fingerprints
-                )
-                distances.append(1.0 - float(max(similarities)))
-            except Exception:
-                logging.debug(
-                    f"Failed to query Tanimoto for {query}, "
-                    "adding None and expecting the caller to handle it"
-                )
-                distances.append(None)
-        return distances
+        # One call for the whole batch: a disk-cached featurizer rewrites its cache
+        # file on every `featurize`, so featurizing per query made the cost of a
+        # filtering pass quadratic in the cache size.
+        try:
+            fingerprints = self._to_bitvects(self.featurizer.featurize(queries))
+        except Exception:
+            logging.debug(
+                "Batch featurization failed; falling back to one query at a time."
+            )
+            return [self._min_distance(query) for query in queries]
+        return [self._nearest_distance(fp) for fp in fingerprints]
+
+    def _min_distance(self, query: str) -> Optional[float]:
+        """Return one query's distance to the reference set, or None if it fails."""
+        try:
+            return self._nearest_distance(
+                self._to_bitvects(self.featurizer.featurize([query]))[0]
+            )
+        except Exception:
+            logging.debug(
+                f"Failed to query Tanimoto for {query}, "
+                "adding None and expecting the caller to handle it"
+            )
+            return None
+
+    def _nearest_distance(self, query_fp: ExplicitBitVect) -> float:
+        """Return the Tanimoto distance from `query_fp` to the closest reference."""
+        similarities = DataStructs.BulkTanimotoSimilarity(query_fp, self.fingerprints)
+        return 1.0 - float(max(similarities))
 
     @staticmethod
     def _to_bitvects(fingerprints: np.ndarray) -> List[ExplicitBitVect]:
