@@ -132,12 +132,7 @@ class TanimotoFilter(SimilarityFilterBase):
         calculator = TanimotoCalculator(
             smiles_list=filter_against_df["smiles"].tolist(), featurizer=self.featurizer
         )
-        results = calculator.run_batch(queries=to_filter_df["smiles"].tolist())
-        min_distances = results.get("min_distance")
-        if min_distances is None:
-            raise RuntimeError(
-                "TanimotoCalculator.run_batch did not return 'min_distance'"
-            )
+        min_distances = calculator.min_distances(to_filter_df["smiles"].tolist())
 
         return (
             to_filter_df.copy()

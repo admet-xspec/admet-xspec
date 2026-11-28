@@ -12,7 +12,7 @@ from typing import List, Optional
 import pandas as pd
 
 from .bundle import read_manifest
-from .predictor import SMILES_COL, Predictor, PredictorSet, VerificationError
+from .predictor import Predictor, PredictorSet, VerificationError
 
 
 def _read_smiles(path: Path, column: Optional[str]) -> List[str]:

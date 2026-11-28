@@ -13,7 +13,7 @@ import inspect
 import logging
 import pickle
 from pathlib import Path
-from typing import Iterable, List, Optional
+from typing import List, Optional
 
 import numpy as np
 import pandas as pd
@@ -64,7 +64,7 @@ def _rdkit_quiet(enabled: bool):
 class BrenkChecker:
     """Check chemical stability of SMILES against RDKit's BRENK alert catalog.
 
-    SMILES are cleaned with `src.utils.get_clean_smiles`. Rows it rejects get
+    SMILES are cleaned with `admet_xspec.utils.get_clean_smiles`. Rows it rejects get
     `valid=False` and `pd.NA` in every alert, score and summary column, so a 0 in
     an alert column always means "examined, not matched".
 
@@ -201,12 +201,6 @@ class BrenkChecker:
             return pd.concat([df, result.drop(columns=id_cols)], axis=1)
         return result
 
-    def assess_smiles(self, smiles: Iterable[str]) -> pd.DataFrame:
-        """Assess a bare sequence of SMILES."""
-        frame = pd.DataFrame({self.smiles_col: list(smiles)})
-        checker = self._without_id() if self.id_col is not None else self
-        return checker.assess(frame)
-
     def assess_to_csv(
         self,
         df: pd.DataFrame,
@@ -225,13 +219,6 @@ class BrenkChecker:
         if write_metadata:
             _write_metadata(self, result, path)
         return path
-
-    def _without_id(self) -> "BrenkChecker":
-        """Return a shallow copy with `id_col` unset."""
-        clone = object.__new__(BrenkChecker)
-        clone.__dict__.update(self.__dict__)
-        clone.id_col = None
-        return clone
 
     def _build_frame(self, df: pd.DataFrame) -> pd.DataFrame:
         """Assess unique SMILES once, then expand results back over all rows."""

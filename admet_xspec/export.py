@@ -20,7 +20,7 @@ import shutil
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, Optional, Sequence
 
 import joblib
 import numpy as np
@@ -45,6 +45,7 @@ from admet_xspec.data.featurizer import (
     _TailScaler,
 )
 from admet_xspec.data.data_interface import DataInterface
+from admet_xspec.data.fs_utils import safe_load_yaml
 from admet_xspec.predictor.predictor_base import BinaryClassifierBase, PredictorBase
 from admet_xspec.utils import get_clean_smiles, parse_project_version
 
@@ -94,30 +95,20 @@ class ExportError(RuntimeError):
 # --- featurizer specs ---
 
 
-def _maplight_descriptor_names() -> List[str]:
-    """Return the descriptor names `MapLightFeaturizer` is fixed to."""
-    return list(_MAPLIGHT_DESCRIPTORS)
-
-
-def _property_descriptor_names() -> List[str]:
-    """Return the descriptor names `PropertyFeaturizer` is fixed to.
-
-    Both lists are recorded in the bundle rather than assumed, so mini-xspec
-    computes the same columns in the same order and refuses to load on an RDKit
-    that cannot provide them.
-    """
-    return list(_PROPERTY_DESCRIPTORS)
-
-
 def featurizer_spec(featurizer: FeaturizerBase) -> Dict[str, Any]:
-    """Describe `featurizer` as the JSON spec a bundle carries."""
+    """Describe `featurizer` as the JSON spec a bundle carries.
+
+    The descriptor lists are recorded in the bundle rather than assumed, so
+    mini-xspec computes the same columns in the same order and refuses to load on
+    an RDKit that cannot provide them.
+    """
     if isinstance(featurizer, MapLightFeaturizer):
         return {
             "kind": "maplight",
             "morgan_radius": featurizer.morgan_radius,
             "morgan_n_bits": featurizer.morgan_n_bits,
             "avalon_n_bits": featurizer.avalon_n_bits,
-            "descriptors": _maplight_descriptor_names(),
+            "descriptors": list(_MAPLIGHT_DESCRIPTORS),
         }
     # Checked before `EcfpFeaturizer`/`PropertyFeaturizer`, which it composes.
     if isinstance(featurizer, PropertyEcfpFeaturizer):
@@ -126,7 +117,7 @@ def featurizer_spec(featurizer: FeaturizerBase) -> Dict[str, Any]:
             "radius": featurizer.ecfp.radius,
             "n_bits": featurizer.ecfp.n_bits,
             "count": featurizer.ecfp.count,
-            "descriptors": _property_descriptor_names(),
+            "descriptors": list(_PROPERTY_DESCRIPTORS),
         }
     if isinstance(featurizer, EcfpFeaturizer):
         return {
@@ -136,7 +127,7 @@ def featurizer_spec(featurizer: FeaturizerBase) -> Dict[str, Any]:
             "count": featurizer.count,
         }
     if isinstance(featurizer, PropertyFeaturizer):
-        return {"kind": "property", "descriptors": _property_descriptor_names()}
+        return {"kind": "property", "descriptors": list(_PROPERTY_DESCRIPTORS)}
     if isinstance(featurizer, MaccsFeaturizer):
         return {"kind": "maccs"}
     if isinstance(featurizer, KlekotaRothFeaturizer):
@@ -447,18 +438,9 @@ def export_cached_model(
             )
         domain = data_interface.load_domain(data_cache_key, domain_cache_key, refit)
 
-    metadata = _safe_yaml(
-        data_interface.models_dir
-        / model_cache_key
-        / data_cache_key
-        / data_interface.model_metadata_filename
-    )
-    metrics = _safe_yaml(
-        data_interface.models_dir
-        / model_cache_key
-        / data_cache_key
-        / data_interface.model_metrics_filename
-    )
+    model_dir = data_interface.model_dir(model_cache_key, data_cache_key)
+    metadata = safe_load_yaml(model_dir / data_interface.model_metadata_filename)
+    metrics = safe_load_yaml(model_dir / data_interface.model_metrics_filename)
 
     return export_bundle(
         predictor=predictor,
@@ -481,14 +463,3 @@ def export_cached_model(
         compress=compress,
         overwrite=overwrite,
     )
-
-
-def _safe_yaml(path: Path) -> Dict[str, Any]:
-    """Read a YAML side file, returning {} when it is missing or unreadable."""
-    import yaml
-
-    try:
-        with open(path) as fh:
-            return yaml.safe_load(fh) or {}
-    except (FileNotFoundError, OSError, yaml.YAMLError):
-        return {}

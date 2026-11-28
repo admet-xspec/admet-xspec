@@ -68,9 +68,6 @@ class Scaler:
             return tail
         return np.hstack([head, tail])
 
-    def to_spec(self) -> Dict[str, Any]:
-        return {"start": self.start}
-
 
 def scaler_from_arrays(
     spec: Optional[Dict[str, Any]], arrays: Dict[str, np.ndarray]

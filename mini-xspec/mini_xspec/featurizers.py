@@ -45,6 +45,17 @@ def _descriptor_funcs(names: Sequence[str]) -> List[Any]:
     return [available[name] for name in names]
 
 
+def _descriptor_values(mol, funcs: Sequence[Any]) -> np.ndarray:
+    """Evaluate `funcs` on `mol`, in order, with NaN for any that fail."""
+    values = []
+    for func in funcs:
+        try:
+            values.append(func(mol))
+        except Exception:
+            values.append(np.nan)
+    return np.array(values, dtype=np.float64)
+
+
 class Featurizer(abc.ABC):
     """Turns standardized SMILES into a feature matrix."""
 
@@ -115,24 +126,12 @@ class PropertyFeaturizer(Featurizer):
 
     def featurize(self, smiles: Sequence[str]) -> np.ndarray:
         mols = [Chem.MolFromSmiles(smi) for smi in smiles]
-        rows = np.array(
-            [self._compute(mol) for mol in mols],
-            dtype=np.float64,
-        )
+        rows = np.array([_descriptor_values(mol, self._funcs) for mol in mols])
         # A failed descriptor is zero-filled before the cast, matching the
         # `fillna(0)` the training pipeline applies to its descriptor frame.
-        rows = np.nan_to_num(rows, nan=0.0, posinf=np.inf, neginf=-np.inf)
-        features = rows.astype(np.float32)
-        return _zero_nonfinite(features, self.kind)
-
-    def _compute(self, mol) -> np.ndarray:
-        values = []
-        for func in self._funcs:
-            try:
-                values.append(func(mol))
-            except Exception:
-                values.append(np.nan)
-        return np.array(values, dtype=np.float64)
+        # Infinities are left for the cast, and zeroed with any it overflows.
+        rows = np.where(np.isnan(rows), 0.0, rows)
+        return _zero_nonfinite(rows.astype(np.float32), self.kind)
 
 
 class MaccsFeaturizer(Featurizer):
@@ -251,18 +250,9 @@ class MapLightFeaturizer(Featurizer):
                 self._morgan.GetCountFingerprintAsNumPy(mol),
                 avalon,
                 rdReducedGraphs.GetErGFingerprint(mol),
-                self._compute_descriptors(mol),
+                _descriptor_values(mol, self._funcs),
             ]
         )
-
-    def _compute_descriptors(self, mol: Chem.Mol) -> np.ndarray:
-        values = []
-        for func in self._funcs:
-            try:
-                values.append(func(mol))
-            except Exception:
-                values.append(np.nan)
-        return np.array(values, dtype=np.float64)
 
 
 def _zero_nonfinite(features: np.ndarray, kind: str) -> np.ndarray:

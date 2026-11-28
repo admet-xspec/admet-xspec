@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import joblib
 import numpy as np
@@ -14,7 +14,6 @@ import pandas as pd
 from .bundle import (
     ESTIMATOR_NAME,
     REFERENCE_NAME,
-    BINARY_CLASSIFICATION,
     BundleManifest,
     read_arrays,
     read_manifest,
@@ -27,7 +26,7 @@ from .domain import (
     TanimotoKnnDomain,
     domain_from_bundle,
 )
-from .environment import format_version_differences, installed_versions
+from .environment import format_version_differences
 from .featurizers import Featurizer, featurizer_from_spec
 from .scaling import Scaler, scaler_from_arrays
 from .standardize import standardize_many
@@ -130,7 +129,7 @@ class Predictor:
 
     @property
     def is_classifier(self) -> bool:
-        return self.manifest.task_setting == BINARY_CLASSIFICATION
+        return self.manifest.is_classifier
 
     @property
     def featurizer_key(self) -> str:
@@ -182,25 +181,7 @@ class Predictor:
             `self.task`, `<task>_class` for classifiers, the applicability-domain
             columns when the bundle has a domain, and `error`.
         """
-        smiles = list(smiles)
-        clean = standardize_many(smiles) if standardize else list(smiles)
-
-        frame = pd.DataFrame({SMILES_COL: smiles, CLEAN_SMILES_COL: clean})
-        frame[ERROR_COL] = np.where(
-            frame[CLEAN_SMILES_COL].isna(), "invalid or unparseable SMILES", None
-        )
-        valid = frame[CLEAN_SMILES_COL].notna().to_numpy()
-        valid_smiles = frame.loc[valid, CLEAN_SMILES_COL].tolist()
-
-        n_invalid = int((~valid).sum())
-        if n_invalid:
-            logger.warning(
-                "%d of %d input SMILES could not be standardized; "
-                "their predictions are left empty.",
-                n_invalid,
-                len(smiles),
-            )
-
+        frame, valid, valid_smiles = _input_frame(smiles, standardize)
         features = self.featurize(valid_smiles) if valid_smiles else None
         self._write_predictions(frame, valid, features, source)
         if self.domain is not None:
@@ -475,16 +456,8 @@ class PredictorSet:
         Args:
             sources: Source label per task, for attributed models.
         """
-        smiles = list(smiles)
-        clean = standardize_many(smiles) if standardize else list(smiles)
         sources = sources or {}
-
-        frame = pd.DataFrame({SMILES_COL: smiles, CLEAN_SMILES_COL: clean})
-        frame[ERROR_COL] = np.where(
-            frame[CLEAN_SMILES_COL].isna(), "invalid or unparseable SMILES", None
-        )
-        valid = frame[CLEAN_SMILES_COL].notna().to_numpy()
-        valid_smiles = frame.loc[valid, CLEAN_SMILES_COL].tolist()
+        frame, valid, valid_smiles = _input_frame(smiles, standardize)
 
         feature_cache: Dict[str, np.ndarray] = {}
         fingerprint_cache: Dict[str, np.ndarray] = {}
@@ -521,6 +494,34 @@ class PredictorSet:
 
     def __repr__(self) -> str:
         return f"<PredictorSet {len(self.predictors)} models: {', '.join(self.tasks)}>"
+
+
+def _input_frame(
+    smiles: Sequence[str], standardize: bool
+) -> Tuple[pd.DataFrame, np.ndarray, List[str]]:
+    """Return the output frame seeded with the inputs, the valid mask and its SMILES.
+
+    Molecules RDKit cannot standardize keep their row, with a reason in `error`
+    and no prediction, matching how the training repository treats them.
+    """
+    smiles = list(smiles)
+    clean = standardize_many(smiles) if standardize else list(smiles)
+
+    frame = pd.DataFrame({SMILES_COL: smiles, CLEAN_SMILES_COL: clean})
+    frame[ERROR_COL] = np.where(
+        frame[CLEAN_SMILES_COL].isna(), "invalid or unparseable SMILES", None
+    )
+    valid = frame[CLEAN_SMILES_COL].notna().to_numpy()
+
+    n_invalid = int((~valid).sum())
+    if n_invalid:
+        logger.warning(
+            "%d of %d input SMILES could not be standardized; "
+            "their predictions are left empty.",
+            n_invalid,
+            len(smiles),
+        )
+    return frame, valid, frame.loc[valid, CLEAN_SMILES_COL].tolist()
 
 
 def _duplicates(values: Sequence[str]) -> List[str]:

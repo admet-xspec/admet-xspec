@@ -1,5 +1,5 @@
 import logging
-from typing import List
+from typing import List, Optional
 
 import numpy as np
 import pandas as pd
@@ -26,88 +26,44 @@ class TanimotoCalculator:
         self,
         smiles_list: List[str],
         featurizer: FeaturizerBase | None = None,
-        return_closest_smiles: bool = False,
     ):
         if featurizer is None:
             logging.warning(
-                "No featurizer object provided to the constructor of TanimotoCalculator, defaulting to 2048-bit ECFP4."
+                "No featurizer object provided to the constructor of "
+                "TanimotoCalculator, defaulting to 2048-bit ECFP4."
             )
             featurizer = EcfpFeaturizer(n_bits=2048, radius=2)
         self.featurizer = featurizer
         self.smiles_list = smiles_list
-        self.fingerprints = self.precompute_fingerprints(smiles_list)
-        self.return_closest_smiles = return_closest_smiles
+        self.fingerprints = self._to_bitvects(featurizer.featurize(smiles_list))
 
-    def run_single(self, query: str) -> dict:
-        """Return max/min/mean/quartile distances from `query` to the reference set.
+    def min_distances(self, queries: List[str]) -> List[Optional[float]]:
+        """Return each query's distance to the closest reference molecule.
 
-        Adds `query_smile` and `closest_smile` if `return_closest_smiles` is set.
+        A query the featurizer cannot handle yields `None`; callers must handle it.
         """
-        query_fp = self.featurizer.featurize([query])[0]
-        distances = 1 - self._calculate_similarities(query_fp)
-
-        q1, q2, q3 = np.percentile(distances, [25, 50, 75])
-        stat_dict = {
-            "max_distance": float(np.max(distances)),
-            "min_distance": float(np.min(distances)),
-            "mean_distance": float(np.mean(distances)),
-            "q1_distance": float(q1),
-            "q2_distance": float(q2),
-            "q3_distance": float(q3),
-        }
-
-        if self.return_closest_smiles:
-            stat_dict["query_smile"] = query
-            stat_dict["closest_smile"] = self.smiles_list[int(np.argmin(distances))]
-
-        return stat_dict
-
-    def run_batch(self, queries: List[str]) -> dict:
-        """Return `run_single` stats for each query, as a dict of lists.
-
-        Failed queries get `None` for every key; callers must handle it.
-        """
-        keys = [
-            "max_distance",
-            "min_distance",
-            "mean_distance",
-            "q1_distance",
-            "q2_distance",
-            "q3_distance",
-        ]
-        if self.return_closest_smiles:
-            keys += ["query_smile", "closest_smile"]
-        results = {key: [] for key in keys}
-
+        distances: List[Optional[float]] = []
         for query in queries:
             try:
-                stats = self.run_single(query)
+                query_fp = self._to_bitvects(self.featurizer.featurize([query]))[0]
+                similarities = DataStructs.BulkTanimotoSimilarity(
+                    query_fp, self.fingerprints
+                )
+                distances.append(1.0 - float(max(similarities)))
             except Exception:
                 logging.debug(
                     f"Failed to query Tanimoto for {query}, "
-                    "Adding None for each key in 'results' and expecting caller to handle it"
+                    "adding None and expecting the caller to handle it"
                 )
-                stats = None
+                distances.append(None)
+        return distances
 
-            for key in keys:
-                results[key].append(stats[key] if stats is not None else None)
-
-        return results
-
-    def _calculate_similarities(self, query_fp: np.ndarray) -> np.ndarray:
-        """Return Tanimoto similarities of `query_fp` to all reference fingerprints."""
-        query_bitvect = self.numpy_to_bitvect(query_fp)
-        return np.array(
-            DataStructs.BulkTanimotoSimilarity(query_bitvect, self.fingerprints)
-        )
-
-    def precompute_fingerprints(self, smiles_list: List[str]) -> List[ExplicitBitVect]:
-        """Featurize `smiles_list` into RDKit bit vectors."""
-        fps = self.featurizer.featurize(smiles_list)
-        return [self.numpy_to_bitvect(fp) for fp in fps]
-
-    def numpy_to_bitvect(self, np_array: np.ndarray) -> ExplicitBitVect:
-        """Convert a numpy fingerprint to an `ExplicitBitVect` (nonzero -> on bit)."""
-        bitvect = DataStructs.ExplicitBitVect(len(np_array))
-        bitvect.SetBitsFromList(np.where(np_array > 0)[0].tolist())
-        return bitvect
+    @staticmethod
+    def _to_bitvects(fingerprints: np.ndarray) -> List[ExplicitBitVect]:
+        """Convert numpy fingerprints to `ExplicitBitVect`s (nonzero -> on bit)."""
+        bitvects = []
+        for fingerprint in fingerprints:
+            bitvect = DataStructs.ExplicitBitVect(len(fingerprint))
+            bitvect.SetBitsFromList(np.where(fingerprint > 0)[0].tolist())
+            bitvects.append(bitvect)
+        return bitvects

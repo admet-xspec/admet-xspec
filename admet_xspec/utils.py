@@ -123,6 +123,25 @@ def pr_auc_score(y_true, y_pred):
     return metrics.auc(recall, precision)
 
 
+# Whether a higher value of a metric is better; used to set Optuna's direction.
+_METRICS_TO_MAXIMIZE = frozenset(
+    {"accuracy", "roc_auc", "f1", "precision", "recall", "pr_auc", "r2", "spearman"}
+)
+_METRICS_TO_MINIMIZE = frozenset({"mse", "mae", "rmse"})
+
+
+def get_optimization_direction(metric_name: str) -> str:
+    """Return `"maximize"` or `"minimize"` for `metric_name`."""
+    if metric_name in _METRICS_TO_MAXIMIZE:
+        return "maximize"
+    if metric_name in _METRICS_TO_MINIMIZE:
+        return "minimize"
+    raise ValueError(
+        f"Unknown target metric {metric_name} for optimization. Supported: "
+        f"{sorted(_METRICS_TO_MAXIMIZE | _METRICS_TO_MINIMIZE)}"
+    )
+
+
 def get_metric_callable(metric_name: str):
     """Return the `metric(y_true, y_pred)` callable for `metric_name`."""
     metrics_dict = {

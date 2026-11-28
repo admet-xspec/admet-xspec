@@ -96,14 +96,19 @@ class PredictorBase(abc.ABC):
         """Train the model with set hyperparameters."""
         raise NotImplementedError
 
-    @abc.abstractmethod
     def evaluate(self, df: pd.DataFrame) -> MetricsDict:
-        """Evaluate the model and return task-specific, serializable metrics."""
+        """Evaluate the model on `df` and return task-specific metrics."""
+        self._require_columns(df, [self.target_col])
+        return self.evaluate_predictions(df[self.target_col], self.predict(df))
+
+    @abc.abstractmethod
+    def evaluate_predictions(self, y_true: Any, preds: Any) -> MetricsDict:
+        """Compute the task's metrics from labels and already computed predictions."""
         raise NotImplementedError
 
     def get_featurizer(self) -> FeaturizerBase | None:
         """Return the featurizer, or None if unset."""
-        return self.featurizer if self.featurizer else None
+        return self.featurizer
 
     def set_featurizer(self, featurizer: FeaturizerBase) -> None:
         """Set the featurizer."""
@@ -180,7 +185,7 @@ class PredictorBase(abc.ABC):
 
     def get_endpoint_OHE_map(self) -> dict[Any, np.ndarray] | None:
         """Return the endpoint one-hot map, or None if unset."""
-        return self.endpoint_ohe_map if self.endpoint_ohe_map else None
+        return self.endpoint_ohe_map
 
     def _create_endpoint_map(self, endpoints: pd.Series) -> None:
         """Build the endpoint -> one-hot map used by attributed predictors."""
@@ -216,11 +221,6 @@ class BinaryClassifierBase(PredictorBase, abc.ABC):
 
     # With mixed sources, stratify CV on (source, class) pairs.
     stratify_cv_by_source: bool = True
-
-    def evaluate(self, df: pd.DataFrame) -> MetricsDict:
-        """Evaluate binary predictions on `evaluation_metrics`."""
-        self._require_columns(df, [self.target_col])
-        return self.evaluate_predictions(df[self.target_col], self.predict(df))
 
     def evaluate_predictions(self, y_true: Any, preds: Any) -> MetricsDict:
         """Compute `evaluation_metrics` from labels and already computed predictions."""
@@ -314,11 +314,6 @@ class RegressorBase(PredictorBase, abc.ABC):
     """Base class for regressors: evaluation metrics."""
 
     evaluation_metrics = ["mse", "rmse", "mae", "r2", "spearman"]
-
-    def evaluate(self, df: pd.DataFrame) -> MetricsDict:
-        """Evaluate regression predictions on `evaluation_metrics`."""
-        self._require_columns(df, [self.target_col])
-        return self.evaluate_predictions(df[self.target_col], self.predict(df))
 
     def evaluate_predictions(self, y_true: Any, preds: Any) -> MetricsDict:
         """Compute `evaluation_metrics` from labels and already computed predictions."""

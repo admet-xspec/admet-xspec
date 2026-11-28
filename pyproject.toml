@@ -28,8 +28,10 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
-testpaths = ["tests"]
+# `mini-xspec` is a separate package in this repository; it is on the path so its
+# suite runs from the root without installing it.
+pythonpath = [".", "mini-xspec"]
+testpaths = ["mini-xspec/tests"]
 
 [build-system]
 requires = ["setuptools>=68"]

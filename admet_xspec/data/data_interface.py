@@ -45,7 +45,6 @@ class DataInterface:
         self,
         dataset_dir: str,
         cache_dir: str,
-        visualizations_dir: str,
         data_config_filename: str,
         prepared_filename: str,
         registry_filename: str = "registry.txt",
@@ -55,7 +54,6 @@ class DataInterface:
     ):
         self.dataset_dir = Path(dataset_dir)
         self.cache_dir = Path(cache_dir)
-        self.visualizations_dir = Path(visualizations_dir)
         self.data_config_filename = data_config_filename
         self.prepared_filename = prepared_filename
         self.registry_filename = registry_filename
@@ -96,7 +94,6 @@ class DataInterface:
 
     def _init_create_dirs(self) -> None:
         self.dataset_dir.mkdir(parents=True, exist_ok=True)
-        self.visualizations_dir.mkdir(parents=True, exist_ok=True)
         self.splits_dir.mkdir(parents=True, exist_ok=True)
         self.locks_dir.mkdir(parents=True, exist_ok=True)
         self.staging_dir.mkdir(parents=True, exist_ok=True)
@@ -115,9 +112,6 @@ class DataInterface:
         state = self.__dict__.copy()
         state["_locks"] = {}
         return state
-
-    def __setstate__(self, state: Dict) -> None:
-        self.__dict__.update(state)
 
     # --- locking ---
     def _get_lock(self, name: str) -> filelock.BaseFileLock:
@@ -452,13 +446,12 @@ class DataInterface:
             which: self.splits_dir / cache_key / which / self.params_filename
             for which in ("train", "test")
         }
+        names = []
         for which, path in params_paths.items():
             if not path.exists():
                 raise FileNotFoundError(
                     f"No {self.params_filename} found for {which} split with cache_key `{cache_key}`"
                 )
-        names = []
-        for which, path in params_paths.items():
             friendly_name = load_yaml(path).get("friendly_name")
             if not friendly_name:
                 raise RuntimeError(
@@ -539,7 +532,7 @@ class DataInterface:
 
     # --- models saving/loading ---
     # Files are written atomically.
-    def _model_dir(self, model_cache_key: str, data_cache_key: str) -> Path:
+    def model_dir(self, model_cache_key: str, data_cache_key: str) -> Path:
         return self.models_dir / model_cache_key / data_cache_key
 
     def pickle_model(
@@ -550,7 +543,7 @@ class DataInterface:
         save_as_refit: bool = False,
     ) -> None:
         filename = self.model_refit_filename if save_as_refit else self.model_filename
-        path = self._model_dir(model_cache_key, data_cache_key) / filename
+        path = self.model_dir(model_cache_key, data_cache_key) / filename
         logging.info(f"Saving trained model to `{path}`")
         atomic_pickle_dump(model, path)
 
@@ -561,7 +554,7 @@ class DataInterface:
         data_cache_key: str,
     ) -> None:
         path = (
-            self._model_dir(model_cache_key, data_cache_key)
+            self.model_dir(model_cache_key, data_cache_key)
             / self.model_metadata_filename
         )
         atomic_yaml_dump(metadata, path)
@@ -570,14 +563,14 @@ class DataInterface:
         self, model_cache_key: str, data_cache_key: str, refit: bool = False
     ) -> bool:
         filename = self.model_refit_filename if refit else self.model_filename
-        return (self._model_dir(model_cache_key, data_cache_key) / filename).exists()
+        return (self.model_dir(model_cache_key, data_cache_key) / filename).exists()
 
     def unpickle_model(
         self, model_cache_key: str, data_cache_key: str, refit: bool = False
     ) -> PredictorBase:
         """Load the model trained on the train split, or with `refit` the one refit on train + test."""
         filename = self.model_refit_filename if refit else self.model_filename
-        path = self._model_dir(model_cache_key, data_cache_key) / filename
+        path = self.model_dir(model_cache_key, data_cache_key) / filename
         if not path.exists():
             raise FileNotFoundError(f"Model file not found at {path}")
         return load_pickle(path)
@@ -586,7 +579,7 @@ class DataInterface:
         self, metrics: Dict, model_cache_key: str, data_cache_key: str
     ) -> None:
         path = (
-            self._model_dir(model_cache_key, data_cache_key)
+            self.model_dir(model_cache_key, data_cache_key)
             / self.model_metrics_filename
         )
         atomic_yaml_dump(metrics, path)
@@ -595,19 +588,13 @@ class DataInterface:
         self, params: Dict, model_cache_key: str, data_cache_key: str
     ) -> None:
         path = (
-            self.models_dir
-            / model_cache_key
-            / data_cache_key
-            / self.model_params_filename
+            self.model_dir(model_cache_key, data_cache_key) / self.model_params_filename
         )
         atomic_yaml_dump(params, path)
 
     def load_hyperparams(self, model_cache_key: str, data_cache_key: str) -> Dict:
         path = (
-            self.models_dir
-            / model_cache_key
-            / data_cache_key
-            / self.model_params_filename
+            self.model_dir(model_cache_key, data_cache_key) / self.model_params_filename
         )
         if not path.exists():
             raise FileNotFoundError(f"Model params file not found at {path}")
@@ -650,7 +637,7 @@ class DataInterface:
         self, model_cache_key: str, data_cache_key: str, domain_cache_key: str
     ) -> Path:
         return (
-            self._model_dir(model_cache_key, data_cache_key)
+            self.model_dir(model_cache_key, data_cache_key)
             / self.domain_dirname
             / domain_cache_key
             / self.domain_calibration_filename
@@ -678,13 +665,13 @@ class DataInterface:
         return load_yaml(path, missing_ok=True)
 
     def dump_training_logs(self, model_cache_key: str, data_cache_key: str) -> None:
-        path = self._model_dir(model_cache_key, data_cache_key) / "training_log"
+        path = self.model_dir(model_cache_key, data_cache_key) / "training_log"
         self.dump_logs(path)
 
     def dump_gin_config_to_model_dir(
         self, model_cache_key: str, data_cache_key: str
     ) -> None:
-        self.dump_gin_config(self._model_dir(model_cache_key, data_cache_key))
+        self.dump_gin_config(self.model_dir(model_cache_key, data_cache_key))
 
     # --- registries ---
     # The lock spans scan and write, so a slow process cannot write a stale listing.
@@ -806,5 +793,5 @@ class DataInterface:
         return df.rename(columns={"y": "y_cont", "class": "y"})
 
     def save_bootstrap_metrics(self, metrics_dict, predictor_key, split_key):
-        path = self._model_dir(predictor_key, split_key) / "bootstrap_data.yaml"
+        path = self.model_dir(predictor_key, split_key) / "bootstrap_data.yaml"
         atomic_yaml_dump(metrics_dict, path)

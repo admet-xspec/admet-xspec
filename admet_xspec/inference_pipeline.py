@@ -162,10 +162,6 @@ class InferencePipeline:
         )
         return self.predictions_path
 
-    def predict(self) -> Path:
-        """Alias of `run`, kept for `predict.py`."""
-        return self.run()
-
     def can_compute_metrics(self) -> bool:
         return self.do_evaluate and self.has_target
 
@@ -386,19 +382,17 @@ class InferencePipeline:
         model_input = self._get_model_input(df)
         scores = self.domain.score(model_input[self.smiles_col].tolist())
 
-        score_col = self._domain_col(self.domain.score_col)
-        in_domain_col = self._domain_col(self.domain.in_domain_col)
-        nearest_col = self._domain_col(self.domain.nearest_col)
-        df[score_col] = np.nan
-        df.loc[model_input.index, score_col] = scores[self.domain.score_col].to_numpy()
-        df[in_domain_col] = pd.Series(pd.NA, index=df.index, dtype="boolean")
-        df.loc[model_input.index, in_domain_col] = scores[
-            self.domain.in_domain_col
-        ].to_numpy()
-        df[nearest_col] = pd.Series(None, index=df.index, dtype=object)
-        df.loc[model_input.index, nearest_col] = scores[
-            self.domain.nearest_col
-        ].to_numpy()
+        empty = {
+            self.domain.score_col: np.nan,
+            self.domain.in_domain_col: pd.Series(
+                pd.NA, index=df.index, dtype="boolean"
+            ),
+            self.domain.nearest_col: pd.Series(None, index=df.index, dtype=object),
+        }
+        for column, unscored in empty.items():
+            output_col = self._domain_col(column)
+            df[output_col] = unscored
+            df.loc[model_input.index, output_col] = scores[column].to_numpy()
         return df
 
     def _log_domain_summary(self, n_in_domain: int, n_scored: int) -> None:

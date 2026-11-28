@@ -28,6 +28,7 @@ from admet_xspec.utils import (
     format_cli_bar_chart,
     format_cli_histogram,
     get_available_cpus,
+    get_optimization_direction,
     log_markdown_table,
     plan_parallel_trials,
     parse_project_version
@@ -264,7 +265,10 @@ class ProcessingPipeline:
                 self.manual_train_splits, self.manual_test_splits
             )
 
-        if self._check_if_already_splitted(self.split_key) and not self.override_cache:
+        if (
+            self.data_interface.check_train_test_split_exists(self.split_key)
+            and not self.override_cache
+        ):
             logging.info(
                 f"Train/test split with key {self.split_key} already exists; loading from cache"
             )
@@ -339,10 +343,6 @@ class ProcessingPipeline:
             classification_or_regression=self.task_setting,
         )
         logging.info(f"Saved split with cache key: {self.split_key}")
-
-    def _check_if_already_splitted(self, split_key: str) -> bool:
-        """Return whether a split with `split_key` is already saved."""
-        return self.data_interface.check_train_test_split_exists(split_key)
 
     def _split_dataset(
         self, df: Optional[pd.DataFrame]
@@ -726,26 +726,7 @@ class ProcessingPipeline:
         logging.info(f"* Optimization iterations: {self.n_optim_iter}")
         logging.info(f"* Hyperparameter search space: {self.params_distribution}")
 
-        # TODO: move this somewhere else
-        _METRICS_TO_MAXIMIZE = {
-            "roc_auc",
-            "accuracy",
-            "f1",
-            "precision",
-            "recall",
-            "pr_auc",
-            "r2",
-            "spearman",
-        }
-        _METRICS_TO_MINIMIZE = {"rmse", "mae", "mse"}
-        if self.target_metric in _METRICS_TO_MAXIMIZE:
-            direction = "maximize"
-        elif self.target_metric in _METRICS_TO_MINIMIZE:
-            direction = "minimize"
-        else:
-            raise ValueError(
-                f"Unknown target metric {self.target_metric} for optimization"
-            )
+        direction = get_optimization_direction(self.target_metric)
 
         # Split the CPU budget between concurrent trials and threads per model.
         n_workers, threads_per_trial = plan_parallel_trials(

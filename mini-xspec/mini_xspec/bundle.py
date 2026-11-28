@@ -100,16 +100,6 @@ def read_manifest(bundle_dir: Path) -> BundleManifest:
         return BundleManifest.from_dict(json.load(fh))
 
 
-def write_manifest(bundle_dir: Path, manifest: BundleManifest) -> Path:
-    """Write `manifest.json` into `bundle_dir`."""
-    path = Path(bundle_dir) / MANIFEST_NAME
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w") as fh:
-        json.dump(manifest.to_dict(), fh, indent=2, sort_keys=True)
-        fh.write("\n")
-    return path
-
-
 def read_arrays(bundle_dir: Path) -> Dict[str, np.ndarray]:
     """Read `arrays.npz`, or return an empty mapping if the bundle has none."""
     path = Path(bundle_dir) / ARRAYS_NAME
@@ -119,13 +109,3 @@ def read_arrays(bundle_dir: Path) -> Dict[str, np.ndarray]:
     # archive can be read without enabling pickle.
     with np.load(path, allow_pickle=False) as data:
         return {key: data[key] for key in data.files}
-
-
-def write_arrays(bundle_dir: Path, arrays: Dict[str, np.ndarray]) -> Optional[Path]:
-    """Write `arrays.npz` into `bundle_dir`, or nothing if there are no arrays."""
-    if not arrays:
-        return None
-    path = Path(bundle_dir) / ARRAYS_NAME
-    path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, **arrays)
-    return path

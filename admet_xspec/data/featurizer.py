@@ -14,7 +14,6 @@ import joblib
 
 import gin
 import numpy as np
-import pandas as pd
 import pathlib
 from rdkit import Chem, DataStructs
 from rdkit.Avalon.pyAvalonTools import GetAvalonCountFP
@@ -253,36 +252,19 @@ class PropertyFeaturizer(FeaturizerBase):
         return self.__dict__.pop("_legacy_scaler", None)
 
     def _compute_features(self, smiles_list: List[str]) -> np.ndarray:
-        """Generate raw molecular descriptors."""
-        mols = [Chem.MolFromSmiles(smi) for smi in smiles_list]
-        descriptor_dicts = [self._compute_descriptors(mol) for mol in mols]
-        desc_array = pd.DataFrame(descriptor_dicts).fillna(0).to_numpy()
+        """Generate raw molecular descriptors.
 
-        # float32 cast can overflow large descriptors to inf.
-        desc_array = np.array(desc_array, dtype=np.float32)
-        if np.isnan(desc_array).sum() or np.isinf(desc_array).sum():
-            logging.warning(
-                f"PropertyFeaturizer: Found {np.isnan(desc_array).sum()} NaNs and "
-                f"{np.isinf(desc_array).sum()} infinite values in descriptors. "
-                "Replacing with zeros."
-            )
-            desc_array = np.nan_to_num(desc_array, nan=0.0, posinf=0.0, neginf=0.0)
-        return desc_array
-
-    @staticmethod
-    def _compute_descriptors(mol) -> dict:
-        """Compute the fixed RDKit descriptor set for a molecule.
-
-        The names come from `_PROPERTY_DESCRIPTORS`, not from the installed
+        The descriptors come from `_PROPERTY_DESCRIPTORS`, not from the installed
         RDKit, so the feature columns stay put across RDKit releases.
         """
-        descriptors = {}
-        for name, func in zip(_PROPERTY_DESCRIPTORS, _PROPERTY_DESCRIPTOR_FUNCS):
-            try:
-                descriptors[name] = func(mol)
-            except Exception:
-                descriptors[name] = np.nan
-        return descriptors
+        mols = [Chem.MolFromSmiles(smi) for smi in smiles_list]
+        # A descriptor that fails is zero-filled before the float32 cast, which can
+        # itself overflow a large descriptor to inf.
+        values = np.array(
+            [_descriptor_values(mol, _PROPERTY_DESCRIPTOR_FUNCS) for mol in mols]
+        )
+        values = np.where(np.isnan(values), 0.0, values)
+        return _zero_nonfinite(values.astype(np.float32), self.name)
 
     @property
     def feature_name(self) -> str:
@@ -519,6 +501,29 @@ def _resolve_descriptors(names: tuple[str, ...]) -> List:
     return [available[name] for name in names]
 
 
+def _descriptor_values(mol, funcs: List) -> np.ndarray:
+    """Evaluate `funcs` on `mol`, in order, with NaN for any that fail."""
+    values = []
+    for func in funcs:
+        try:
+            values.append(func(mol))
+        except Exception:
+            values.append(np.nan)
+    return np.array(values, dtype=np.float64)
+
+
+def _zero_nonfinite(features: np.ndarray, name: str) -> np.ndarray:
+    """Replace NaN and infinities with zeros, warning when any were present."""
+    n_nan, n_inf = int(np.isnan(features).sum()), int(np.isinf(features).sum())
+    if n_nan or n_inf:
+        logging.warning(
+            f"{name}: Found {n_nan} NaNs and {n_inf} infinite values in features. "
+            "Replacing with zeros."
+        )
+        features = np.nan_to_num(features, nan=0.0, posinf=0.0, neginf=0.0)
+    return features
+
+
 _MAPLIGHT_DESCRIPTOR_FUNCS = _resolve_descriptors(_MAPLIGHT_DESCRIPTORS)
 _PROPERTY_DESCRIPTOR_FUNCS = _resolve_descriptors(_PROPERTY_DESCRIPTORS)
 
@@ -575,14 +580,7 @@ class MapLightFeaturizer(FeaturizerBase):
             [self._compute_molecule_features(mol, morgan) for mol in mols],
             dtype=np.float32,
         )
-        n_nan, n_inf = np.isnan(features).sum(), np.isinf(features).sum()
-        if n_nan or n_inf:
-            logging.warning(
-                f"{self.name}: Found {n_nan} NaNs and {n_inf} infinite values in "
-                "features. Replacing with zeros."
-            )
-            features = np.nan_to_num(features, nan=0.0, posinf=0.0, neginf=0.0)
-        return features
+        return _zero_nonfinite(features, self.name)
 
     def _compute_molecule_features(self, mol: Chem.Mol, morgan) -> np.ndarray:
         """Concatenate the four MapLight feature blocks of one molecule."""
@@ -595,20 +593,9 @@ class MapLightFeaturizer(FeaturizerBase):
                 morgan.GetCountFingerprintAsNumPy(mol),
                 avalon,
                 rdReducedGraphs.GetErGFingerprint(mol),
-                self._compute_descriptors(mol),
+                _descriptor_values(mol, _MAPLIGHT_DESCRIPTOR_FUNCS),
             ]
         )
-
-    @staticmethod
-    def _compute_descriptors(mol: Chem.Mol) -> np.ndarray:
-        """Compute the MapLight descriptors, with NaN for any that fail."""
-        values = []
-        for func in _MAPLIGHT_DESCRIPTOR_FUNCS:
-            try:
-                values.append(func(mol))
-            except Exception:
-                values.append(np.nan)
-        return np.array(values, dtype=np.float64)
 
     @property
     def feature_name(self) -> str:
