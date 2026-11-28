@@ -22,7 +22,8 @@ InferencePipeline.source_col = 'source'
 InferencePipeline.target_col = 'y'
 
 # Runtime behavior
-InferencePipeline.do_evaluate = True            # the input has `y` labels, so metrics can be computed
+# Off by default; switched on here because this example input happens to carry `y` labels.
+InferencePipeline.do_evaluate = True
 InferencePipeline.override_cache = False
 InferencePipeline.batch_size = 50000         # rows per chunk; None reads the whole input at once
 

@@ -44,7 +44,9 @@ class InferencePipeline:
         source_col: str = "source",
         target_col: str = "y",
         use_refit_model: bool = True,
-        do_evaluate: bool = True,
+        # Off by default: inference input is normally unlabelled, and scoring a
+        # model against labels is the exception rather than the rule.
+        do_evaluate: bool = False,
         do_append_to_input_file: bool = False,
         logfile: str | None = None,
         override_cache: bool = False,
@@ -245,6 +247,11 @@ class InferencePipeline:
             except ValueError:
                 pass
         self.has_target = self.target_col in header.rename(columns=renames).columns
+        if self.has_target and not self.do_evaluate:
+            logging.info(
+                f"Input has a `{self.target_col}` label column, but evaluation is off. "
+                "Set `InferencePipeline.do_evaluate = True` to score the model against it."
+            )
         return renames
 
     def _iter_chunks(self, renames: dict[str, str]) -> Iterator[pd.DataFrame]:

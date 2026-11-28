@@ -31,6 +31,7 @@ Inference is run with ``predict.py``, configured, like training, by a single ``g
    InferencePipeline.target_col = 'y'
 
    # Runtime behavior
+   # Off by default; switched on here because this example input happens to carry `y` labels.
    InferencePipeline.do_evaluate = True
    InferencePipeline.override_cache = False
 
@@ -120,9 +121,11 @@ Settings
      - ``regression``
      - Overridden by the task setting of the loaded model.
    * - ``do_evaluate``
-     - ``True``
-     - If the input contains a label column (``target_col``, or one of the accepted label column names), compute
-       metrics against it. Rows with invalid SMILES or missing labels are left out of the evaluation.
+     - ``False``
+     - Score the model against the input's own labels. Off by default, because inference input is normally
+       unlabelled. Switch it on only when the input carries a label column (``target_col``, or one of the accepted
+       label column names); rows with invalid SMILES or missing labels are left out of the evaluation. If labels are
+       present while this is off, the log says so.
    * - ``do_append_to_input_file``
      - ``False``
      - Also write the predictions back into the input ``.csv`` file.
