@@ -310,8 +310,16 @@ With the defaults, that is 2563 columns. The parameters, set in ``maplight.gin``
    MapLightFeaturizer.avalon_n_bits = 1024
 
 The defaults match the original implementation, and the features are tested against it. The 200 descriptors are the
-fixed list used by MapLight, not every descriptor of the installed RDKit, so new RDKit releases don't change the
-columns. They differ from ``property.gin``, which uses all RDKit descriptors.
+fixed list used by MapLight, so new RDKit releases don't change the columns. ``property.gin`` uses a different,
+larger fixed list: every descriptor RDKit 2025.03 provides (217 of them), pinned for the same reason.
+
+.. note::
+
+   Both lists are fixed deliberately. RDKit adds descriptors between releases, and a featurizer that read
+   ``Descriptors._descList`` at call time would silently change the width and order of its features, so a model
+   would read shifted columns under a different RDKit. Descriptors RDKit adds in future releases are therefore
+   ignored until the list is updated, which also means retraining the models that use it. A descriptor RDKit
+   *removes* raises on import instead, because that model could no longer reproduce its training features.
 
 **Scaling.** Features are cached on disk unscaled. The predictor standardizes only the 200 descriptors, with a scaler
 fitted on its training data (and refitted in every cross-validation fold), and passes the fingerprint blocks through
