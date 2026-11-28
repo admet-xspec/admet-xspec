@@ -13,24 +13,30 @@ import numpy as np
 from .featurizers import Featurizer, featurizer_from_spec
 
 SCORE_COL = "ad_similarity"
-IN_DOMAIN_COL = "ad_in_domain"
 SUPPORT_COL = "ad_support"
+SUPPORT_DECILE_COL = "ad_support_decile"
 NEAREST_COL = "ad_nearest_smiles"
+
+# Deciles of the applicability score, from least to best supported. Decile `d` holds
+# the molecules whose `ad_support` falls in `((d - 1) / 10, d / 10]`.
+SUPPORT_DECILES = tuple(range(1, 11))
+
+
+def support_decile(support: np.ndarray) -> np.ndarray:
+    """Return the 1-10 decile of each 0-1 applicability score; 10 is best supported."""
+    support = np.asarray(support, dtype=float)
+    return np.clip(np.ceil(support * 10.0), 1, 10).astype(int)
 
 
 class TanimotoKnnDomain:
     """Mean Tanimoto similarity to the `k` most similar reference molecules.
 
-    A molecule is in the domain when that score reaches `threshold`, which the
-    training repository set from the reference molecules' own leave-one-out
-    scores.
-
-    `support_grid` re-expresses the same similarity on a 0-1 scale: the fraction
-    of reference molecules a query is at least as well supported as. The grid holds
-    the similarity at each of `linspace(0, 100, len(grid))` percentiles of the
-    reference distribution, and `ad_support >= threshold_percentile / 100` is
-    exactly `ad_in_domain`. Bundles exported before the score existed carry no
-    grid; those report no `ad_support` rather than a guessed one.
+    `support_grid` re-expresses that similarity on a 0-1 scale: the fraction of
+    reference molecules a query is at least as well supported as, with
+    `ad_support_decile` its tenth, 10 being the best supported. The grid holds the
+    similarity at each of `linspace(0, 100, len(grid))` percentiles of the reference
+    distribution. Bundles exported before the score existed carry no grid; those
+    report neither `ad_support` nor its decile rather than a guessed one.
     """
 
     kind = "tanimoto_knn"
@@ -80,8 +86,8 @@ class TanimotoKnnDomain:
         scores = np.asarray(scores, dtype=float)
         percentiles = np.linspace(0.0, 100.0, len(self.support_grid)) / 100.0
         values = np.interp(scores, self.support_grid, percentiles)
-        # Keep `ad_support >= threshold_percentile / 100` and `ad_in_domain` the
-        # same molecules, whatever ties in the grid do to the interpolation.
+        # Keep the score on the side of `threshold_percentile / 100` that its raw
+        # similarity puts it on, whatever ties in the grid do to the interpolation.
         cut = self.threshold_percentile / 100.0
         values = np.where(
             scores >= self.threshold,
@@ -99,7 +105,7 @@ class TanimotoKnnDomain:
         return np.asarray(self.featurizer.featurize(list(smiles))) > 0
 
     def score(self, smiles: Sequence[str]) -> Dict[str, np.ndarray]:
-        """Return the similarity score, in-domain flag and nearest reference SMILES."""
+        """Return the similarity score, applicability score and nearest reference SMILES."""
         if len(smiles) == 0:
             return self.score_from_fingerprints(np.empty((0, self.n_bits), dtype=bool))
         return self.score_from_fingerprints(self.fingerprint(smiles))
@@ -113,11 +119,11 @@ class TanimotoKnnDomain:
         if len(bits) == 0:
             empty = {
                 SCORE_COL: np.empty(0, dtype=float),
-                IN_DOMAIN_COL: np.empty(0, dtype=bool),
                 NEAREST_COL: np.empty(0, dtype=object),
             }
             if self.has_support:
                 empty[SUPPORT_COL] = np.empty(0, dtype=float)
+                empty[SUPPORT_DECILE_COL] = np.empty(0, dtype=int)
             return empty
         if bits.shape[1] != self.n_bits:
             raise ValueError(
@@ -128,11 +134,12 @@ class TanimotoKnnDomain:
         scores = similarities.mean(axis=1)
         result = {
             SCORE_COL: scores.astype(float),
-            IN_DOMAIN_COL: scores >= self.threshold,
             NEAREST_COL: self.reference_smiles[indices[:, 0]],
         }
         if self.has_support:
-            result[SUPPORT_COL] = self.support(scores)
+            support = self.support(scores)
+            result[SUPPORT_COL] = support
+            result[SUPPORT_DECILE_COL] = support_decile(support)
         return result
 
     def _knn(self, query_bits: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:

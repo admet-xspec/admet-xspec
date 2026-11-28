@@ -3,7 +3,8 @@
 Needs only the cache: each model dir `data/cache/models/<model_key>/<split_key>/`
 names its split, whose domain is fitted once and saved under
 `data/cache/splits/<split_key>/applicability_domain/`. Models with a `model.pkl`
-also get a calibration report (test metrics inside vs outside the domain).
+also get a calibration report: the test metrics per decile of the applicability
+score, which show where the model stops being reliable.
 
 Example:
     python applicability_domain.py --models 'AChE_human_pIC50_*' --splits 'scaffold_*'

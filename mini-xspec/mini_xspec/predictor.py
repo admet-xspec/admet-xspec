@@ -19,8 +19,8 @@ from .bundle import (
     read_manifest,
 )
 from .domain import (
-    IN_DOMAIN_COL,
     SUPPORT_COL,
+    SUPPORT_DECILE_COL,
     NEAREST_COL,
     SCORE_COL,
     TanimotoKnnDomain,
@@ -331,22 +331,24 @@ class Predictor:
     ) -> None:
         """Add the applicability-domain columns, prefixed with the task name."""
         score_col = f"{self.task}_{SCORE_COL}"
-        in_domain_col = f"{self.task}_{IN_DOMAIN_COL}"
         support_col = f"{self.task}_{SUPPORT_COL}"
+        decile_col = f"{self.task}_{SUPPORT_DECILE_COL}"
         nearest_col = f"{self.task}_{NEAREST_COL}"
         frame[score_col] = np.nan
-        frame[in_domain_col] = pd.Series(pd.NA, index=frame.index, dtype="boolean")
         if self.domain.has_support:
             frame[support_col] = np.nan
+            # Nullable, so a molecule that could not be scored stays empty rather
+            # than taking a decile that would read as a real one.
+            frame[decile_col] = pd.Series(pd.NA, index=frame.index, dtype="Int64")
         frame[nearest_col] = pd.Series(None, index=frame.index, dtype=object)
         if bits is None or len(bits) == 0:
             return
 
         scores = self.domain.score_from_fingerprints(bits)
         frame.loc[valid, score_col] = scores[SCORE_COL]
-        frame.loc[valid, in_domain_col] = scores[IN_DOMAIN_COL]
         if self.domain.has_support:
             frame.loc[valid, support_col] = scores[SUPPORT_COL]
+            frame.loc[valid, decile_col] = scores[SUPPORT_DECILE_COL]
         frame.loc[valid, nearest_col] = scores[NEAREST_COL]
 
     def _endpoint_features(self, n_rows: int, source: Optional[str]) -> np.ndarray:

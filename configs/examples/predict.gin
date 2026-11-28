@@ -26,8 +26,9 @@ InferencePipeline.do_evaluate = True            # the input has `y` labels, so m
 InferencePipeline.override_cache = False
 InferencePipeline.batch_size = 50000         # rows per chunk; None reads the whole input at once
 
-# Applicability domain: adds `<label>_ad_similarity`, `<label>_ad_in_domain` and
-# `<label>_ad_nearest_smiles` columns, and in/out-of-domain metrics when evaluating.
+# Applicability domain: adds `<label>_ad_support` (0-1), `<label>_ad_support_decile`
+# (1-10, 10 best supported), `<label>_ad_similarity` and `<label>_ad_nearest_smiles`
+# columns, and per-decile metrics when evaluating.
 # The domain of the model's split is fitted on first use if missing.
 include 'configs/applicability_domains/tanimoto_knn.gin'
 InferencePipeline.applicability_domain = %applicability_domain

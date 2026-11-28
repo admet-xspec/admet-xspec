@@ -2,7 +2,11 @@
 
 A domain depends only on the training data, not on the model, so one fitted domain
 is stored per split and shared by every model trained on it. Each model gets its own
-calibration report: its test-set metrics inside and outside the domain.
+calibration report: its test-set metrics per decile of the applicability score.
+
+Molecules are never classified as in or out of the domain. Scoring yields a
+continuous 0-1 `ad_support` -- the fraction of training molecules a query is at
+least as well supported as -- and its tenth, `ad_support_decile`.
 """
 
 import abc
@@ -30,6 +34,22 @@ _MIN_SUBSET_SIZE = 2
 # 0.1-percentile resolution; 1001 float64 knots is ~8 KB in a bundle.
 SUPPORT_GRID_PERCENTILES = np.linspace(0.0, 100.0, 1001)
 
+# Deciles of the applicability score, from least to best supported. Decile `d` holds
+# the molecules whose `ad_support` falls in `((d - 1) / 10, d / 10]`, so 10 is the
+# tenth of the training distribution a molecule is best supported against.
+SUPPORT_DECILES = tuple(range(1, 11))
+
+
+def support_decile(support: np.ndarray) -> np.ndarray:
+    """Return the 1-10 decile of each 0-1 applicability score; 10 is best supported."""
+    support = np.asarray(support, dtype=float)
+    return np.clip(np.ceil(support * 10.0), 1, 10).astype(int)
+
+
+def decile_range(decile: int) -> List[float]:
+    """Return the `[low, high]` applicability-score bounds of `decile`."""
+    return [(decile - 1) / 10.0, decile / 10.0]
+
 
 class ApplicabilityDomainBase(abc.ABC):
     """Base class for applicability domains, fitted on a training set.
@@ -41,8 +61,8 @@ class ApplicabilityDomainBase(abc.ABC):
     """
 
     score_col = "ad_similarity"
-    in_domain_col = "ad_in_domain"
     support_col = "ad_support"
+    support_decile_col = "ad_support_decile"
     nearest_col = "ad_nearest_smiles"
 
     def __init__(self, reference_sources: Optional[List[str]] = None) -> None:
@@ -78,7 +98,10 @@ class ApplicabilityDomainBase(abc.ABC):
 
     @abc.abstractmethod
     def score(self, smiles: List[str]) -> pd.DataFrame:
-        """Return `score_col`, `in_domain_col` and `nearest_col`, one row per SMILES."""
+        """Return `score_col`, `support_col`, `support_decile_col` and `nearest_col`.
+
+        One row per SMILES, in the order given.
+        """
         pass
 
     def get_reference_smiles(
@@ -98,16 +121,17 @@ class ApplicabilityDomainBase(abc.ABC):
 class TanimotoKnnDomain(ApplicabilityDomainBase):
     """Mean Tanimoto similarity to the `k` most similar reference molecules.
 
-    A molecule is in the domain if its score is at least the `threshold_percentile`-th
-    percentile of the leave-one-out scores of the reference molecules themselves,
-    so by default 95% of the training set is in the domain.
+    `ad_support` re-expresses that similarity on a 0-1 scale: the fraction of
+    reference molecules a query is at least as well supported as, with `ad_support_decile`
+    its tenth, 10 being the best supported. Unlike the raw similarity, whose
+    distribution differs widely between endpoints, these numbers mean the same thing
+    everywhere. They measure support, not accuracy: support tracks error well in
+    aggregate and weakly for any single molecule, which is why the per-decile metrics
+    of `calibrate_domain` are what tell you where a given model stops being reliable.
 
-    `ad_support` re-expresses the same similarity on a 0-1 scale: the fraction of
-    reference molecules a query is at least as well supported as. Unlike the raw
-    similarity, whose distribution differs widely between endpoints, this number
-    means the same thing everywhere, and `ad_support >= threshold_percentile / 100`
-    is exactly `ad_in_domain`. It measures support, not accuracy: it tracks error
-    well in aggregate and weakly for any single molecule.
+    `threshold_percentile` sets `threshold_`, the similarity at that percentile of the
+    reference molecules' own leave-one-out scores. It is the knot the score is pinned
+    to, not a verdict on any molecule.
 
     Args:
         featurizer: Binary fingerprint featurizer; its disk cache is not used.
@@ -207,10 +231,10 @@ class TanimotoKnnDomain(ApplicabilityDomainBase):
         values = np.interp(
             scores, self.support_grid_, SUPPORT_GRID_PERCENTILES / 100.0
         )
-        # The identity `ad_support >= threshold_percentile / 100` <-> `ad_in_domain`
-        # is what lets the boolean keep working. Enforce it rather than leave it to
-        # the interpolation: ties in the grid can otherwise shift a molecule sitting
-        # on the threshold across the cut-off.
+        # Keep the score on the side of `threshold_percentile / 100` that its raw
+        # similarity puts it on, rather than leaving that to the interpolation: ties
+        # in the grid can otherwise shift a molecule sitting on the threshold across
+        # the cut-off, and the threshold is the one knot pinned to an exact value.
         cut = self.threshold_percentile / 100.0
         values = np.where(
             scores >= self.threshold_,
@@ -226,8 +250,8 @@ class TanimotoKnnDomain(ApplicabilityDomainBase):
             return pd.DataFrame(
                 {
                     self.score_col: pd.Series(dtype=float),
-                    self.in_domain_col: pd.Series(dtype=bool),
                     self.support_col: pd.Series(dtype=float),
+                    self.support_decile_col: pd.Series(dtype=int),
                     self.nearest_col: pd.Series(dtype=object),
                 }
             )
@@ -238,11 +262,12 @@ class TanimotoKnnDomain(ApplicabilityDomainBase):
             )
         top_similarities, top_indices = self._knn(bits, exclude_self=False)
         scores = top_similarities.mean(axis=1)
+        support = self.support(scores)
         return pd.DataFrame(
             {
                 self.score_col: scores.astype(float),
-                self.in_domain_col: scores >= self.threshold_,
-                self.support_col: self.support(scores),
+                self.support_col: support,
+                self.support_decile_col: support_decile(support),
                 self.nearest_col: self.reference_smiles_[top_indices[:, 0]],
             }
         )
@@ -339,10 +364,12 @@ def calibrate_domain(
     test_df: pd.DataFrame,
     n_bins: int = 4,
 ) -> dict:
-    """Compare the test metrics of `predictor` inside and outside the fitted `domain`.
+    """Report the test metrics of `predictor` per decile of the fitted `domain`.
 
-    Also reports metrics per quantile bin of the domain score, which shows whether
-    errors grow as molecules get further from the training data.
+    The deciles are the headline: their edges are fixed by the training distribution,
+    so they are comparable across models and show where a model stops being reliable.
+    `similarity_bins` adds quantile bins of the raw similarity, whose edges depend on
+    this test set.
     """
     if not hasattr(predictor, "evaluate_predictions"):
         raise TypeError(
@@ -352,22 +379,16 @@ def calibrate_domain(
     preds = np.asarray(predictor.predict(test_df))
     scores = domain.score(test_df[predictor.smiles_col].tolist())
     similarity = scores[domain.score_col].to_numpy()
-    in_domain = scores[domain.in_domain_col].to_numpy()
 
-    # Metrics by decile of the continuous score. Unlike `similarity_bins`, these
-    # edges are fixed by the training set, so they are comparable across models.
-    support_deciles = []
-    if domain.support_col in scores:
-        support = scores[domain.support_col].to_numpy()
-        for lower in range(10):
-            low, high = lower / 10.0, (lower + 1) / 10.0
-            mask = (support >= low) & (support < high if lower < 9 else support <= 1.0)
-            support_deciles.append(
-                {
-                    "support_range": [low, high],
-                    **subset_metrics(predictor, y_true, preds, mask),
-                }
-            )
+    deciles = scores[domain.support_decile_col].to_numpy()
+    support_deciles = [
+        {
+            "decile": decile,
+            "support_range": decile_range(decile),
+            **subset_metrics(predictor, y_true, preds, deciles == decile),
+        }
+        for decile in SUPPORT_DECILES
+    ]
 
     bins = []
     if len(test_df) >= n_bins:
@@ -392,27 +413,42 @@ def calibrate_domain(
             domain, "reference_score_quantiles_", None
         ),
         "n_test": len(test_df),
-        "fraction_in_domain": float(in_domain.mean()) if len(in_domain) else None,
-        "in_domain": subset_metrics(predictor, y_true, preds, in_domain),
-        "out_of_domain": subset_metrics(predictor, y_true, preds, ~in_domain),
         "support_deciles": support_deciles,
         "similarity_bins": bins,
     }
 
 
 def log_calibration(calibration: dict) -> None:
-    """Log the in-domain vs out-of-domain test metrics of a calibration report."""
+    """Log the per-decile test metrics of a calibration report."""
+    deciles = calibration.get("support_deciles") or []
+    if not all("decile" in report for report in deciles):
+        # Written before the deciles became the calibration's headline. Refitting the
+        # domain with `override_cache` rewrites it; guessing the numbering here would
+        # report deciles this model was never calibrated against.
+        logging.info(
+            "* Calibration predates the per-decile report; rerun "
+            "`applicability_domain.py` for this model to refresh it."
+        )
+        return
     logging.info(
-        f"* Test set in domain: {calibration['in_domain']['n']} / {calibration['n_test']} "
-        f"(threshold {calibration['threshold']:.3f})"
+        f"* Test set: {calibration['n_test']} molecules, by applicability decile "
+        "(10 = best supported)"
     )
-    for part in ("in_domain", "out_of_domain"):
-        report = calibration[part]
+    log_decile_metrics(deciles)
+
+
+def log_decile_metrics(support_deciles: List[dict]) -> None:
+    """Log one line per applicability decile, skipping the ones holding no molecules."""
+    for report in support_deciles:
+        if not report["n"]:
+            continue
+        low, high = report["support_range"]
+        head = f"* decile {report['decile']:>2} ({low:.1f}-{high:.1f}], n={report['n']}"
         if report["metrics"] is None:
-            logging.info(f"* {part} (n={report['n']}): no metrics, {report['note']}")
+            logging.info(f"{head}: no metrics, {report['note']}")
         else:
             metrics = ", ".join(f"{k}={v:.3f}" for k, v in report["metrics"].items())
-            logging.info(f"* {part} (n={report['n']}): {metrics}")
+            logging.info(f"{head}: {metrics}")
 
 
 def get_or_fit_domain(

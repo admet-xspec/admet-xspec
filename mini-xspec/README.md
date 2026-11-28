@@ -108,9 +108,9 @@ Returns one row per input, in input order:
 | `smiles_clean` | after salt stripping, neutralization and canonicalization |
 | `<task>` | the prediction: a value, or a positive-class probability |
 | `<task>_class` | classifiers only: the hard label at the model's threshold |
-| `<task>_ad_similarity` | applicability-domain score, if the bundle has a domain |
-| `<task>_ad_in_domain` | whether that score reaches the domain's threshold |
-| `<task>_ad_support` | continuous 0-1 applicability score |
+| `<task>_ad_support` | 0-1 applicability score, if the bundle has a domain |
+| `<task>_ad_support_decile` | its tenth, 1-10, where 10 is the best supported |
+| `<task>_ad_similarity` | the raw mean Tanimoto similarity the score comes from |
 | `<task>_ad_nearest_smiles` | nearest training molecule |
 | `error` | why a row has no prediction, or `None` |
 
@@ -182,9 +182,9 @@ That is one molecule (nicotine). The raw numbers look interchangeable; the suppo
 scores say it is a median iDILI training molecule, far outside hlm, and marginal for
 hERG.
 
-`ad_support >= 0.05` is exactly `ad_in_domain`, because the in-domain threshold is the
-5th percentile. The boolean is a slice of the score, so anything reading it keeps
-working.
+`ad_support_decile` bins the same score into tenths of the training distribution, so
+decile 1 is the least supported tenth and 10 the best. Its edges do not depend on the
+batch being scored, which makes deciles comparable across endpoints and runs.
 
 **It measures support, not accuracy.** Pooled over the eleven models in the training
 repository's cache, with each model's loss scaled to its own median:

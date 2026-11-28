@@ -339,15 +339,18 @@ def test_prediction_carries_a_support_column(domain_bundle):
     assert support.between(0.0, 1.0).all()
 
 
-def test_support_cutoff_matches_the_in_domain_flag_end_to_end(domain_bundle):
+def test_decile_matches_the_support_score_end_to_end(domain_bundle):
     predictor = Predictor.from_bundle(domain_bundle)
     result = predictor.predict(
         ["CCO", "CCCO", "c1ccccc1", "CCCCCCCCCCCCCCCC", "[Na+].[Cl-]", "CCBr"]
     )
     scored = result[result["error"].isna()]
 
-    in_domain = scored["domain_endpoint_ad_in_domain"].astype(bool)
-    assert ((scored["domain_endpoint_ad_support"] >= 0.05) == in_domain).all()
+    deciles = scored["domain_endpoint_ad_support_decile"]
+    expected = np.clip(
+        np.ceil(scored["domain_endpoint_ad_support"] * 10.0), 1, 10
+    ).astype("Int64")
+    assert deciles.tolist() == expected.tolist()
 
 
 def test_support_ranks_with_the_similarity_score(domain_bundle):
@@ -365,6 +368,9 @@ def test_unparseable_rows_get_no_support(domain_bundle):
 
     assert pd.isna(result.loc[1, "domain_endpoint_ad_support"])
     assert pd.notna(result.loc[0, "domain_endpoint_ad_support"])
+    # A missing decile must stay missing, not fall back to the worst one.
+    assert pd.isna(result.loc[1, "domain_endpoint_ad_support_decile"])
+    assert pd.notna(result.loc[0, "domain_endpoint_ad_support_decile"])
 
 
 def test_bundles_without_a_grid_still_load_and_omit_the_column(legacy_domain_bundle):
@@ -373,7 +379,8 @@ def test_bundles_without_a_grid_still_load_and_omit_the_column(legacy_domain_bun
     result = predictor.predict(["CCO", "c1ccccc1"])
 
     assert "domain_endpoint_ad_support" not in result.columns
-    assert "domain_endpoint_ad_in_domain" in result.columns
+    assert "domain_endpoint_ad_support_decile" not in result.columns
+    assert "domain_endpoint_ad_similarity" in result.columns
     assert not predictor.domain.has_support
 
 

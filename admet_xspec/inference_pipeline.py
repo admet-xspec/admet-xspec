@@ -11,9 +11,12 @@ import pandas as pd
 import yaml
 
 from admet_xspec.data.applicability_domain import (
+    SUPPORT_DECILES,
     ApplicabilityDomainBase,
+    decile_range,
     get_or_fit_domain,
     log_calibration,
+    log_decile_metrics,
     subset_metrics,
 )
 from admet_xspec.data.data_interface import DataInterface
@@ -90,7 +93,7 @@ class InferencePipeline:
         self.task_setting = task_setting
         # Set from the dataset header in `run`.
         self.has_target = False
-        # Label, prediction and in-domain columns of the rows that can be evaluated,
+        # Label, prediction and decile columns of the rows that can be evaluated,
         # gathered over the chunks: all `evaluate` needs, at a few bytes per row.
         self._eval_parts: list[pd.DataFrame] = []
 
@@ -110,7 +113,8 @@ class InferencePipeline:
             self.domain = self._load_domain()
 
         self._eval_parts = []
-        n_rows = n_invalid = n_in_domain = 0
+        n_rows = n_invalid = 0
+        decile_counts: dict[int, int] = {decile: 0 for decile in SUPPORT_DECILES}
         self.out_dir.mkdir(parents=True, exist_ok=True)
         # Written aside and renamed at the end, so a failed run leaves no partial file.
         tmp_path = self.predictions_path.with_name(self.predictions_path.name + ".tmp")
@@ -122,9 +126,11 @@ class InferencePipeline:
                 chunk = self._predict_dataframe(chunk, self.predictor)
                 if self.domain is not None:
                     chunk = self._assess_applicability_domain(chunk)
-                    n_in_domain += int(
-                        chunk[self._domain_col(self.domain.in_domain_col)].sum()
-                    )
+                    counts = chunk[
+                        self._domain_col(self.domain.support_decile_col)
+                    ].value_counts()
+                    for decile, count in counts.items():
+                        decile_counts[int(decile)] += int(count)
                 chunk.to_csv(
                     tmp_path, mode="a" if i else "w", header=not i, index=False
                 )
@@ -147,7 +153,7 @@ class InferencePipeline:
                 f"{n_invalid} input SMILES could not be cleaned; their predictions are left empty."
             )
         if self.domain is not None:
-            self._log_domain_summary(n_in_domain, n_rows - n_invalid)
+            self._log_domain_summary(decile_counts, n_rows - n_invalid)
         if self.do_append_to_input_file:
             atomic_copy_file(self.predictions_path, self.dataset_path)
 
@@ -184,28 +190,38 @@ class InferencePipeline:
         return metrics
 
     def _evaluate_by_domain(self, eval_df: pd.DataFrame) -> dict:
-        """Return the metrics of the predictions inside and outside the domain."""
-        in_domain = eval_df[self._domain_col(self.domain.in_domain_col)]
-        in_domain = in_domain.astype(bool).to_numpy()
+        """Return the metrics of the predictions per applicability decile."""
+        # The column is nullable, so compare as a Series and drop to a plain bool mask:
+        # `to_numpy()` on an `Int64` column yields objects, which `subset_metrics`
+        # cannot index with.
+        deciles = eval_df[self._domain_col(self.domain.support_decile_col)]
         y_true = eval_df[self.target_col].to_numpy()
         preds = eval_df[self.label_name].to_numpy()
-        domain_metrics = {
-            "in_domain": subset_metrics(self.predictor, y_true, preds, in_domain),
-            "out_of_domain": subset_metrics(self.predictor, y_true, preds, ~in_domain),
+        support_deciles = [
+            {
+                "decile": decile,
+                "support_range": decile_range(decile),
+                **subset_metrics(
+                    self.predictor,
+                    y_true,
+                    preds,
+                    (deciles == decile).to_numpy(dtype=bool),
+                ),
+            }
+            for decile in SUPPORT_DECILES
+        ]
+        logging.info("Metrics by applicability decile (10 = best supported):")
+        log_decile_metrics(support_deciles)
+        return {
+            "domain": self.domain.get_cache_key(),
+            "support_deciles": support_deciles,
         }
-        for part, report in domain_metrics.items():
-            logging.info(f"Metrics {part} (n={report['n']}):")
-            if report["metrics"] is None:
-                logging.info(f"* none: {report['note']}")
-            else:
-                log_markdown_table(report["metrics"])
-        return domain_metrics
 
     def _get_evaluation_rows(self, chunk: pd.DataFrame) -> pd.DataFrame:
-        """Return the label, prediction and in-domain columns of the rows to evaluate."""
+        """Return the label, prediction and decile columns of the rows to evaluate."""
         columns = [self.target_col, self.label_name]
         if self.domain is not None:
-            columns.append(self._domain_col(self.domain.in_domain_col))
+            columns.append(self._domain_col(self.domain.support_decile_col))
         rows = self._get_model_input(chunk)[columns].dropna(subset=[self.target_col])
         try:
             # Columns are read as text, see `_iter_chunks`.
@@ -378,14 +394,17 @@ class InferencePipeline:
             return None
 
     def _assess_applicability_domain(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Add domain score, in-domain flag and nearest training SMILES columns."""
+        """Add the applicability score, its decile and the nearest training SMILES."""
         model_input = self._get_model_input(df)
         scores = self.domain.score(model_input[self.smiles_col].tolist())
 
         empty = {
             self.domain.score_col: np.nan,
-            self.domain.in_domain_col: pd.Series(
-                pd.NA, index=df.index, dtype="boolean"
+            self.domain.support_col: np.nan,
+            # Nullable, so rows whose SMILES could not be cleaned stay empty rather
+            # than taking a decile that would read as a real one.
+            self.domain.support_decile_col: pd.Series(
+                pd.NA, index=df.index, dtype="Int64"
             ),
             self.domain.nearest_col: pd.Series(None, index=df.index, dtype=object),
         }
@@ -395,11 +414,16 @@ class InferencePipeline:
             df.loc[model_input.index, output_col] = scores[column].to_numpy()
         return df
 
-    def _log_domain_summary(self, n_in_domain: int, n_scored: int) -> None:
-        """Log how many molecules are in the domain, and the model's calibration."""
+    def _log_domain_summary(self, decile_counts: dict[int, int], n_scored: int) -> None:
+        """Log how the scored molecules fall across the deciles, and the calibration."""
+        spread = ", ".join(
+            f"{decile}:{decile_counts[decile]}"
+            for decile in SUPPORT_DECILES
+            if decile_counts[decile]
+        )
         logging.info(
-            f"Applicability domain `{self.domain.get_cache_key()}`: {n_in_domain} of "
-            f"{n_scored} molecules in domain (threshold {self.domain.threshold_:.3f})."
+            f"Applicability domain `{self.domain.get_cache_key()}`: {n_scored} molecules "
+            f"scored, by decile (10 = best supported): {spread or 'none'}"
         )
         calibration = self.data_interface.load_domain_calibration(
             self.model_cache_key, self.data_cache_key, self.domain.get_cache_key()
@@ -414,10 +438,7 @@ class InferencePipeline:
             # Metric values are numpy scalars, which `safe_dump` cannot represent.
             report = {"metrics": {k: float(v) for k, v in metrics.items()}}
             if self.domain_metrics is not None:
-                report["applicability_domain"] = {
-                    "domain": self.domain.get_cache_key(),
-                    **self.domain_metrics,
-                }
+                report["applicability_domain"] = self.domain_metrics
             yaml.safe_dump(report, fh)
 
     def _detect_task_setting(self, predictor: PredictorBase) -> str:

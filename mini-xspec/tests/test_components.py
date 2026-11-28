@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from sklearn.preprocessing import StandardScaler
 
-from mini_xspec.domain import TanimotoKnnDomain
+from mini_xspec.domain import TanimotoKnnDomain, support_decile
 from mini_xspec.environment import compare_versions, installed_versions
 from mini_xspec.featurizers import featurizer_from_spec
 from mini_xspec.scaling import Scaler
@@ -241,8 +241,8 @@ def test_support_tracks_the_percentile_it_claims_to_report():
     np.testing.assert_allclose(domain.support(probes), empirical, atol=0.01)
 
 
-def test_support_cutoff_is_exactly_the_in_domain_flag():
-    """The identity the whole construction exists to preserve."""
+def test_support_cutoff_is_exactly_the_similarity_threshold():
+    """The threshold is the one knot pinned to an exact value; ties must not move it."""
     grid, threshold = _fitted_grid()
     domain = _domain(threshold=threshold, support_grid=grid)
     probes = np.concatenate(
@@ -309,11 +309,33 @@ def test_domain_reports_the_nearest_reference_molecule():
     assert scores["ad_similarity"][0] > 0
 
 
-def test_domain_flags_membership_against_the_threshold():
-    domain = _domain(threshold=0.99)
-    assert not domain.score(["CCCCCCCCCCCC"])["ad_in_domain"][0]
-    domain = _domain(threshold=0.0)
-    assert domain.score(["CCCCCCCCCCCC"])["ad_in_domain"][0]
+def test_domain_reports_the_decile_of_the_support_score():
+    grid, threshold = _fitted_grid()
+    domain = _domain(threshold=threshold, support_grid=grid)
+    scores = domain.score(["CCO", "CCCCCCCCCCCC", "c1ccccc1"])
+    deciles = scores["ad_support_decile"]
+    assert deciles.dtype.kind == "i"
+    assert ((deciles >= 1) & (deciles <= 10)).all()
+    np.testing.assert_array_equal(
+        deciles, np.clip(np.ceil(scores["ad_support"] * 10.0), 1, 10)
+    )
+
+
+def test_decile_edges_fall_where_the_support_score_says():
+    """Decile `d` is `((d - 1) / 10, d / 10]`, and 0 support still lands in 1."""
+    assert support_decile(np.array([0.0, 0.01, 0.1, 0.11, 0.9, 0.91, 1.0])).tolist() == [
+        1,
+        1,
+        1,
+        2,
+        9,
+        10,
+        10,
+    ]
+
+
+def test_a_domain_without_a_grid_reports_no_decile():
+    assert "ad_support_decile" not in _domain().score(["CCO"])
 
 
 def test_domain_handles_an_empty_batch():
