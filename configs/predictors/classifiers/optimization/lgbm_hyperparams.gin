@@ -14,5 +14,5 @@ ProcessingPipeline.params_distribution = {
     }
 
 ProcessingPipeline.n_optim_cv_folds = 5
-ProcessingPipeline.n_optim_iter = 250
+ProcessingPipeline.n_optim_iter = 1000
 ProcessingPipeline.target_metric = 'roc_auc'
