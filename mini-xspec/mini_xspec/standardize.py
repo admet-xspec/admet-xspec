@@ -2,8 +2,9 @@
 
 This must stay byte-identical to `admet_xspec.utils.get_clean_smiles`: models are
 trained on standardized SMILES, so applying a different standardization at
-inference silently shifts every prediction. `tests/test_parity.py` in the
-ADMET-XSpec repository asserts the two agree.
+inference silently shifts every prediction. Nothing checks that automatically, so
+change the two together; a bundle's reference predictions are what catches a drift,
+and only once the bundle is loaded.
 """
 
 from __future__ import annotations

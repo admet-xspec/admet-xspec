@@ -22,7 +22,7 @@ Inference is run with ``predict.py``, configured, like training, by a single ``g
 
    # Cache keys identifying the trained model in data/cache/models/<model_cache_key>/<data_cache_key>/model.pkl
    InferencePipeline.model_cache_key = 'AChE_human_pIC50_RF_reg_ecfp_featurizer_4efda'
-   InferencePipeline.data_cache_key = 'scaffold_e4737_nofilter_9a75c'
+   InferencePipeline.data_cache_key = 'scaffold_7764c_nofilter_9a75c'
 
    # Task/column settings
    InferencePipeline.task_setting = 'regression'
@@ -49,7 +49,7 @@ Choosing the model
 A trained model is identified by the two directory names under ``data/cache/models`` described in :doc:`models`:
 
 - ``model_cache_key`` -- the model directory, e.g. ``AChE_human_pIC50_RF_reg_ecfp_featurizer_4efda``;
-- ``data_cache_key`` -- its data subdirectory, e.g. ``scaffold_e4737_nofilter_9a75c``.
+- ``data_cache_key`` -- its data subdirectory, e.g. ``scaffold_7764c_nofilter_9a75c``.
 
 By default (``use_refit_model = True``), ``model_final_refit.pkl``, refit on train + test, is loaded; with
 ``use_refit_model = False``, ``model.pkl``, trained on the train set only. The featurizer is stored inside the pickled
@@ -260,7 +260,8 @@ No pickled domain object, and nothing that needs this package to read. For a 420
    [Si](C)(C)(C)O[Si](C)(C)C          2.411247           0.118308             False   CN(C)c1nc(N(C)C)nc...
 
 The scores, the in-domain flags and the nearest training molecule are identical to what
-this repository produces for the same model, which ``tests/test_bundle_parity.py`` asserts.
+this repository produces for the same model: the bundle carries the domain's own reference
+fingerprints and threshold, and mini-xspec re-implements the same scoring over them.
 
 Two practical notes. The reference fingerprints are the largest part of most bundles, so
 pass ``with_domain=False`` to :meth:`Predictor.from_bundle` when the domain columns are not
@@ -292,7 +293,13 @@ Keeping the two in step
 ~~~~~~~~~~~~~~~~~~~~~~~
 
 mini-xspec carries its own copy of the feature pipeline rather than importing this package,
-which is what lets it stay dependency-light. ``tests/test_bundle_parity.py`` trains a model
-for each featurizer and predictor family, exports it, loads it with mini-xspec and asserts
-the predictions are bit-identical. Changing a featurizer, the SMILES standardization or the
-prediction path on either side without changing the other fails that suite.
+which is what lets it stay dependency-light. The cost is that a featurizer, the SMILES
+standardization or the prediction path cannot be changed on one side alone: both
+implementations have to be changed together.
+
+Nothing currently checks that automatically -- the repository has no cross-package parity
+suite -- so the safeguard is the one each bundle carries. ``reference.csv`` is written with
+the predictions this repository made at export time, and :meth:`Predictor.from_bundle`
+re-predicts those molecules on every load, so a divergence surfaces as a refused load rather
+than as wrong numbers. It catches a drift when the bundle is used, not when the code is
+changed, which is why a change to either side is worth exporting a bundle and loading it.

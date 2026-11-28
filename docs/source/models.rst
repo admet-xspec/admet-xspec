@@ -418,7 +418,7 @@ model:
 .. code-block:: text
 
    AChE_human_pIC50_LightGBM_clf_ecfp_featurizer_4b52a
-   └── scaffold_e4737_tanimoto_5p_filter_dfa1b_91da5
+   └── scaffold_7764c_tanimoto_5p_filter_dfa1b_91da5
        ├── applicability_domain
        │   └── tanimoto_knn_domain_1f43c
        │       └── calibration.yaml
@@ -474,12 +474,12 @@ The directory name (``AChE_human_pIC50_LightGBM_clf_ecfp_featurizer_4b52a``) for
 Attributed models get an additional ``attributed_`` prefix. Model hyperparameters are **not** part of the name, so
 retraining the same model with different hyperparameters on the same data overwrites the previous results.
 
-The directory name (``scaffold_e4737_tanimoto_5p_filter_dfa1b_91da5``) for the data that resulted in this model being trained
+The directory name (``scaffold_7764c_tanimoto_5p_filter_dfa1b_91da5``) for the data that resulted in this model being trained
 (one model can have multiple such subdirectories) follows suit and is
 composed of:
 
 - The splitter key, containing the splitter type and its hashed parameters:
-  ``scaffold_e4737``
+  ``scaffold_7764c``
 - The filter key, again with a hash code of the filter's parameters (including its fingerprint):
   ``tanimoto_5p_filter_dfa1b`` (``nofilter`` if no filter was used)
 - A hash code of the dataset list, the test-origin dataset and the task setting: ``91da5``

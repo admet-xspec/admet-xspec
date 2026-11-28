@@ -32,6 +32,7 @@ a single component of the pipeline.
    include 'configs/featurizers/...'
    include 'configs/sim_filters/...'
    include 'configs/predictors/...'
+   include 'configs/applicability_domains/...'            # required by the `train*` processing plans
 
    #------------------------[data]-------------------------#
 
@@ -52,6 +53,7 @@ a single component of the pipeline.
    ProcessingPipeline.featurizer = %featurizer
    ProcessingPipeline.sim_filter = %sim_filter
    ProcessingPipeline.predictor = %predictor
+   ProcessingPipeline.applicability_domain = %applicability_domain
 
 To fill in the template:
 
@@ -64,7 +66,11 @@ To fill in the template:
    - ``normalize.gin`` when you only need to prepare (clean, filter and label) the raw datasets.
 
    If you are unsure, consult the :doc:`features` section for a description of the available plans.
-2. Include gin files representing the chosen splitter type, featurizer, similarity filter and predictor.
+2. Include gin files representing the chosen splitter type, featurizer, similarity filter, predictor and
+   applicability domain. The ``train*`` plans set ``do_fit_applicability_domain = True``, so a domain has to be
+   configured or the pipeline refuses to start. To train without one, include
+   ``applicability_domains/none.gin`` **and** set ``ProcessingPipeline.do_fit_applicability_domain = False``
+   (see :ref:`applicability-domain`).
 3. Set the dataset list using the datasets' friendly names. The list of all friendly names identified in the
    ``data/datasets/`` directory can be found in the ``data/datasets/registry.txt`` text file.
    A friendly name usually appears there twice, because the same name is shared by the ``regression`` and the

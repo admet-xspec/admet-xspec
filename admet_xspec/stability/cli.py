@@ -1,6 +1,6 @@
 """Command-line entry point.
 
-Example: `python -m src.stability.cli input.csv -o out.csv --id-col id`
+Example: `python -m admet_xspec.stability.cli input.csv -o out.csv --id-col id`
 """
 
 from __future__ import annotations

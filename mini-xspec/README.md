@@ -59,7 +59,8 @@ Two properties matter.
 LightGBM or XGBoost object. The feature pipeline is described in JSON, and the scaler is
 stored as its `mean_`/`scale_` arrays rather than as a pickled transformer. So loading a
 bundle never requires ADMET-XSpec to be installed, or to still use the module paths it
-used at training time. A test asserts this: `tests/test_bundle_parity.py::test_bundle_holds_no_first_party_classes`.
+used at training time. The exporter writes the estimator on its own and everything around
+it as data, so there is no first-party class in a bundle to import.
 
 **Every bundle can prove it still works.** `reference.csv` holds the predictions the model
 made when it was exported. `Predictor.from_bundle` re-predicts those molecules and refuses
@@ -143,8 +144,9 @@ mini-xspec predict -b bundles/logd -b bundles/herg -i molecules.csv   # several 
 **Standardization is not optional.** Models were trained on standardized SMILES, so
 `predict` applies `standardize_smiles` — the same salt stripping, neutralization and
 canonicalization the training pipeline uses — before featurizing. Skipping it silently
-shifts every prediction. `tests/test_bundle_parity.py` in the training repository asserts
-the two implementations agree bit-for-bit.
+shifts every prediction. `mini_xspec.standardize` is a copy of
+`admet_xspec.utils.get_clean_smiles` and has to stay byte-identical to it; a bundle's
+reference predictions are what catches it if the two ever drift apart.
 
 One consequence to be aware of: a compound that is *entirely* a salt on RDKit's default
 list — acetic acid, maleic acid, HCl — is stripped to nothing and gets no prediction.
@@ -225,9 +227,14 @@ pip install -e ".[all]" pytest
 pytest                                   # mini-xspec's own tests, no ADMET-XSpec needed
 ```
 
-The parity tests that pin mini-xspec to the training pipeline live in the ADMET-XSpec
-repository, since they need both sides:
+The same suite runs from the ADMET-XSpec checkout, which needs no install because the
+package is on the path there:
 
 ```bash
-cd .. && pytest tests/test_bundle_parity.py
+cd .. && pytest
 ```
+
+These cover mini-xspec on its own. Nothing checks it against the training pipeline
+automatically, so after changing a featurizer or the standardization on either side,
+export a bundle and load it: `Predictor.from_bundle` verifies the reference predictions
+and fails loudly if the two have drifted apart.

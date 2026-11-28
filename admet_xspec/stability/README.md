@@ -1,7 +1,7 @@
 # Chemical stability triage from RDKit's BRENK catalog
 
 Takes a pandas DataFrame of SMILES, standardises each structure with your
-`src.utils.get_clean_smiles`, matches it against RDKit's BRENK alert catalog,
+`admet_xspec.utils.get_clean_smiles`, matches it against RDKit's BRENK alert catalog,
 and writes a CSV where every one of the 105 BRENK criteria is a binary column
 alongside three per-axis stability scores.
 
@@ -12,14 +12,14 @@ pip install rdkit pandas
 # pyyaml only if you want YAML config overrides
 ```
 
-Run from the project root so `src.utils` is importable, or pass
+Run from the project root so `admet_xspec.utils` is importable, or pass
 `clean_fn=` explicitly.
 
 ## Use
 
 ```python
 import pandas as pd
-from src.stability import BrenkChecker
+from admet_xspec.stability.checker import BrenkChecker
 
 df = pd.read_csv("compounds.csv")          # has `smiles` and `id`
 checker = BrenkChecker(smiles_col="smiles", id_col="id")
@@ -31,7 +31,7 @@ checker.assess_to_csv(df, "stability.csv")  # + stability.csv.meta.json
 ```
 
 ```
-python -m src.stability.cli compounds.csv -o stability.csv --smiles-col smiles --id-col id
+python -m admet_xspec.stability.cli compounds.csv -o stability.csv --smiles-col smiles --id-col id
 ```
 
 The full column schema is available before any data is read, via
@@ -62,7 +62,7 @@ column therefore always means "examined and not matched", never "not examined".
 restore dtypes. Use the provided reader:
 
 ```python
-from src.stability import read_results
+from admet_xspec.stability.io import read_results
 df = read_results("stability.csv")   # applies the dtype map from the sidecar
 ```
 
@@ -98,7 +98,7 @@ overlapping entries: benzyl azide trips `Azido_group`, `diazo_group` and
 
 `tier` from `score_total`: `clean` (0) / `watch` (<2) / `labile` (<3) / `avoid` (≥3).
 
-Severities live in `src/stability/config.py` and are overridable per-run:
+Severities live in `admet_xspec/stability/config.py` and are overridable per-run:
 
 ```python
 BrenkChecker(config_path="my_weights.yaml")
@@ -115,7 +115,7 @@ not completely, and the gaps are not edge cases.
 
 ### Confirmed blind spots
 
-Verified against this RDKit build and pinned in `tests/test_stability.py`:
+Verified against this RDKit build (RDKit 2025.03.6, 105 catalog entries):
 
 | molecule | why it matters | BRENK hits |
 |---|---|---|
@@ -158,12 +158,11 @@ HOMO/LUMO, no "borderline".
 Treat a high score as a prompt to look at the structure, and the `alerts` column
 as the actual product.
 
-## Tests
+## Catalog drift
 
-```
-python -m pytest tests/ -q      # 58 tests
-```
-
-The schema test pins the catalog at 105 entries and fails on an RDKit change.
-The false-negative tests assert the blind spots above on purpose, so they show
-up in the test report rather than in an assay.
+The column schema comes from RDKit's catalog, so an RDKit upgrade can change it.
+Nothing pins the catalog at import time; instead every run records
+`catalog_n_entries` and `catalog_fingerprint` (a hash of the entry descriptions)
+in the `.meta.json` sidecar, so two result files made under different RDKit
+versions are distinguishable after the fact. Compare those fields before pooling
+results from different environments.

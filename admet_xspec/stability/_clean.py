@@ -1,6 +1,6 @@
 """Resolve the SMILES cleaner shared with the training and inference pipelines.
 
-Contract: `src.utils.get_clean_smiles` returns `None` for any input that does not
+Contract: `admet_xspec.utils.get_clean_smiles` returns `None` for any input that does not
 yield a usable molecule; the whole package relies on that.
 """
 
@@ -16,9 +16,9 @@ except Exception:  # anything raised at import time, not only ImportError
     _project_cleaner = None
 
 _IMPORT_ERROR = (
-    "Could not import `get_clean_smiles` from `src.utils`. Either run this "
-    "package from the root of the project so that `src` is importable, or pass "
-    "an explicit function via `BrenkChecker(clean_fn=...)`."
+    "Could not import `get_clean_smiles` from `admet_xspec.utils`. Either run "
+    "this package from the root of the project so that `admet_xspec` is "
+    "importable, or pass an explicit function via `BrenkChecker(clean_fn=...)`."
 )
 
 

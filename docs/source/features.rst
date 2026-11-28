@@ -116,6 +116,8 @@ According to this processing plan, the :class:`~admet_xspec.processing_pipeline.
    the hyperparameters to ``hyperparams.yaml``.
 #. Estimate confidence intervals for the metrics with bootstrapping.
 #. Save the trained predictor as a ``.pkl`` file to cache.
+#. Fit the applicability domain of the split and calibrate it against the model just saved, since
+   ``do_fit_applicability_domain`` is set to ``True`` (see :ref:`applicability-domain`).
 #. Refit the model on the entire train+test dataset and save it to cache.
 
 Other processing plans
@@ -133,8 +135,8 @@ The other processing plans are similar to the ones above, but with different com
 
 #. ``fit_applicability_domain.gin`` neither loads data nor trains. It fits the applicability domain of an already
    trained model from the cached split and calibrates it against the cached ``model.pkl`` (see
-   :ref:`applicability-domain`). The optional ``do_fit_applicability_domain`` flag does the same at the end of
-   training in any plan.
+   :ref:`applicability-domain`). The ``do_fit_applicability_domain`` flag does the same at the end of training;
+   every ``train*`` plan sets it, so those configs must also configure a domain.
 
 #. ``train_load_hyperparams.gin`` loads hyperparameters that were previously optimized on the
    **test-origin dataset alone**, for the same predictor / featurizer combination, and uses them to train a model on
