@@ -87,12 +87,12 @@ def atomic_copy_file(src: Path, dst: Path) -> None:
 
 def load_pickle(path: Path) -> Any:
     """Unpickle `path`, including files written before the `src` -> `admet_xspec` rename."""
-    # Imported here: the alias shim imports this package, which imports this module.
-    from admet_xspec._legacy_pickle import install_legacy_module_aliases
+    # Imported here, not at module level: reaching `admet_xspec._legacy_pickle`
+    # runs `admet_xspec/__init__.py`, whose import chain leads back to this module.
+    from admet_xspec._legacy_pickle import load_legacy_pickle
 
-    install_legacy_module_aliases()
     with open(path, "rb") as fh:
-        return pickle.load(fh)
+        return load_legacy_pickle(fh)
 
 
 def load_yaml(path: Path, missing_ok: bool = False) -> Dict:

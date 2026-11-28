@@ -2,59 +2,37 @@
 
 Models trained before the rename embed module paths such as
 `src.predictor.scikit_predictors`, because pickle stores a class by
-`<module>.<qualname>`. Registering the old paths as aliases of the current
-modules lets those files unpickle unchanged, so no cached model has to be
-retrained or rewritten.
+`<module>.<qualname>`. Rewriting that prefix while unpickling lets those files
+load unchanged, so no cached model has to be retrained or rewritten.
+
+The rewrite happens per class reference, as pickle resolves it, rather than by
+registering `src.*` aliases in `sys.modules` up front. Registering them meant
+importing every module of the package, including ones the pickle does not name;
+each import registers that module's `@gin.configurable` objects, which raises
+once gin has locked its config -- as it has by the time a script that reads a
+config then loads a model gets here. Only the modules a pickle actually names
+are imported now, and a `src` package of the host project's own is untouched.
 
 New pickles are always written under the `admet_xspec` paths; this module only
 affects reading.
 """
 
-import importlib
-import sys
+import pickle
+from typing import IO, Any
 
-# Every module an old pickle can name. A pickle only references the modules that
-# define the classes it stores, but aliasing the whole package is cheaper than
-# tracking which.
-_ALIASED_MODULES = (
-    "",
-    ".utils",
-    ".data",
-    ".data.applicability_domain",
-    ".data.data_interface",
-    ".data.featurizer",
-    ".data.fs_utils",
-    ".data.sim_filter",
-    ".data.split",
-    ".data.utils",
-    ".inference_pipeline",
-    ".predictor",
-    ".predictor.predictor_base",
-    ".predictor.scikit_base",
-    ".predictor.scikit_predictors",
-    ".processing_pipeline",
-)
-
-_installed = False
+_LEGACY_ROOT = "src"
+_CURRENT_ROOT = "admet_xspec"
 
 
-def install_legacy_module_aliases() -> None:
-    """Make `src.*` resolve to `admet_xspec.*` for the rest of the process.
+class LegacyUnpickler(pickle.Unpickler):
+    """Unpickler that resolves the package's pre-rename module paths."""
 
-    Idempotent, and never overwrites a real `src` module the host project may
-    have imported itself: only names absent from `sys.modules` are registered.
-    """
-    global _installed
-    if _installed:
-        return
-    for suffix in _ALIASED_MODULES:
-        legacy_name = "src" + suffix
-        if legacy_name in sys.modules:
-            continue
-        try:
-            sys.modules[legacy_name] = importlib.import_module("admet_xspec" + suffix)
-        except ImportError:
-            # An optional module (e.g. one whose dependencies are absent) is not
-            # needed to unpickle anything that does not reference it.
-            continue
-    _installed = True
+    def find_class(self, module: str, name: str) -> Any:
+        if module == _LEGACY_ROOT or module.startswith(_LEGACY_ROOT + "."):
+            module = _CURRENT_ROOT + module[len(_LEGACY_ROOT) :]
+        return super().find_class(module, name)
+
+
+def load_legacy_pickle(file: IO[bytes]) -> Any:
+    """Unpickle `file`, accepting both current and pre-rename module paths."""
+    return LegacyUnpickler(file).load()
