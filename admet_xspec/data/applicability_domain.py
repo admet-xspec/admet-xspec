@@ -201,25 +201,11 @@ class TanimotoKnnDomain(ApplicabilityDomainBase):
         # after the pin above.
         return np.maximum.accumulate(grid)
 
-    def _support_grid(self) -> np.ndarray:
-        """Return the support grid, rebuilding it for domains fitted before it existed."""
-        grid = getattr(self, "support_grid_", None)
-        if grid is None:
-            logging.info(
-                f"{self.name}: this domain predates the continuous applicability "
-                "score; recomputing its leave-one-out distribution once."
-            )
-            bits = np.unpackbits(self.reference_bits_, axis=1, count=self.n_bits_)
-            similarities, _ = self._knn(bits.astype(bool), exclude_self=True)
-            grid = self._build_support_grid(similarities.mean(axis=1))
-            self.support_grid_ = grid
-        return np.asarray(grid, dtype=float)
-
     def support(self, scores: np.ndarray) -> np.ndarray:
         """Return the 0-1 applicability score of each similarity."""
         scores = np.asarray(scores, dtype=float)
         values = np.interp(
-            scores, self._support_grid(), SUPPORT_GRID_PERCENTILES / 100.0
+            scores, self.support_grid_, SUPPORT_GRID_PERCENTILES / 100.0
         )
         # The identity `ad_support >= threshold_percentile / 100` <-> `ad_in_domain`
         # is what lets the boolean keep working. Enforce it rather than leave it to
