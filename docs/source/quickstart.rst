@@ -72,14 +72,35 @@ Contributors should install the ``pre-commit`` hooks (``black`` and basic file c
    # or, inside the conda environment
    pip install pre-commit && pre-commit install
 
-Command-line options
---------------------
+Entry points
+------------
 
-Both entry points, ``process.py`` (training, see :doc:`features`) and ``predict.py`` (inference, see
+The two gin-configured entry points, ``process.py`` (training, see :doc:`features`) and ``predict.py`` (inference, see
 :doc:`inference`), accept the same two options:
 
 - ``--cfg`` / ``-c`` -- path to the general ``.gin`` config file.
 - ``--log-level`` -- one of ``DEBUG``, ``INFO``, ``WARNING``, ``ERROR``, ``CRITICAL``.
+
+The repository holds four more scripts, each documented in its own chapter:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 38 62
+
+   * - Script
+     - Purpose
+   * - ``process.py``
+     - Train, optimize and evaluate models (:doc:`features`, :doc:`models`).
+   * - ``predict.py``
+     - Predict with a cached model (:doc:`inference`).
+   * - ``applicability_domain.py``
+     - Fit and calibrate applicability domains for models already in the cache (:ref:`applicability-domain`).
+   * - ``stability.py``
+     - Flag molecules unlikely to survive an assay intact (:doc:`stability`).
+   * - ``python -m scripts.export_bundle``
+     - Export a trained model as a portable bundle (:doc:`bundles`).
+   * - ``python -m scripts.clear_prepared_data_cache``
+     - Delete every ``prepared_data.csv`` under ``data/datasets/``, after confirmation.
 
 Three experiments to run right now
 ----------------------------------

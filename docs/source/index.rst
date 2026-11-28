@@ -15,6 +15,11 @@ ADMET-XSpec implements:
    - Both single-task and **attributed learning** modes for training on heterogeneous datasets.
    - A purely ``gin-config``-based interface for easy preparation of large experiments.
    - Model & data interface for facile inference on new molecules using previously trained models.
+   - An **applicability domain** that scores every prediction for how well the training data supports it,
+     and calibrates each model against that score.
+   - Export of trained models as **portable bundles**, readable from another project without installing
+     ADMET-XSpec or adopting its pinned dependencies.
+   - **Chemical stability triage** of molecules, to flag compounds unlikely to survive an assay intact.
 
 For the installation instructions refer to the :doc:`quickstart` section.
 
@@ -33,4 +38,6 @@ Table of contents
    models
    sourcing_data
    inference
+   bundles
+   stability
    api

@@ -155,7 +155,7 @@ Here is the portion covering the distribution for the LightGBM classifier, as an
    }
 
    ProcessingPipeline.n_optim_cv_folds = 5
-   ProcessingPipeline.n_optim_iter = 250
+   ProcessingPipeline.n_optim_iter = 1000
    ProcessingPipeline.target_metric = 'roc_auc'
 
 The ``params_distribution`` dictionary maps each hyperparameter to be optimized onto a tuple describing the
@@ -334,23 +334,80 @@ with a warning.
 trains CatBoost models. Neither is part of the featurizer, and neither is done by this pipeline. The MapLight + GNN variant,
 which adds pre-trained GIN embeddings, is not implemented either.
 
+.. _minimol-featurizer:
+
+MiniMol featurizer
+------------------
+
+:class:`~admet_xspec.data.featurizer.MinimolFeaturizer` (``configs/featurizers/minimol.gin``) represents each molecule
+by a 512-dimensional embedding from `MiniMol <https://arxiv.org/abs/2406.14986>`_, a pre-trained graph neural
+network. Unlike the fingerprint and descriptor featurizers, it is a learned
+representation, so it brings in knowledge from the data MiniMol was pre-trained on.
+
+**Isolated environment.** MiniMol's dependencies conflict with this project's pins, so it is not installed alongside
+them. It lives in its own ``uv`` environment under ``external/minimol`` and is driven as a subprocess, which must be
+created once before the featurizer can be used:
+
+.. code:: bash
+
+   ./external/minimol/setup.sh
+
+The script creates ``external/minimol/.venv`` from the lockfile and then embeds two test molecules to confirm the
+environment works, printing ``MiniMol environment OK: (2, 512)``. If the featurizer is used before this, it raises a
+``FileNotFoundError`` naming the setup script.
+
+.. code-block:: text
+
+   MinimolFeaturizer.env_dir = 'external/minimol'
+   MinimolFeaturizer.batch_size = 1000
+
+``env_dir`` is stored as given and resolved on each call, so a pickled predictor stays portable between checkouts.
+``batch_size`` controls how many molecules the worker embeds at a time and affects memory only — neither it nor the
+device changes the embeddings, so neither takes part in the featurizer's cache key. Only the checkpoint
+(``minimol_v1``) does.
+
+**Failures are loud.** The worker runs with an isolated interpreter (``python -I``) and a scrubbed environment, so the
+main project's ``PYTHONPATH`` and ``VIRTUAL_ENV`` cannot leak into it. If the subprocess fails, the featurizer raises
+with its stderr attached; if it returns NaN rows for some molecules, it raises naming them. Nothing is silently
+embedded as zeros.
+
+**Scaling.** The embeddings are unscaled, but they already sit in a narrow range (roughly 0 to 8), so they work with
+the MLP and SVM without the problems the raw count fingerprints cause (see :ref:`mlp-predictors`).
+
 .. _applicability-domain:
 
 Applicability domain
 --------------------
 
 A model is only reliable for molecules that resemble its training data. The **applicability domain** (AD) measures
-that resemblance, so predictions for unfamiliar molecules can be flagged. It is configured in
+that resemblance, so predictions for unfamiliar molecules can be recognized as such. It is configured in
 ``configs/applicability_domains/`` and implemented in :mod:`admet_xspec.data.applicability_domain`.
 
-**The measure.** :class:`~admet_xspec.data.applicability_domain.TanimotoKnnDomain` (``tanimoto_knn.gin``) scores a molecule by
-its mean Tanimoto similarity (2048-bit ECFP4) to the ``k`` most similar training molecules (5 by default), and also
-reports the most similar training molecule. It does not depend on the model, so it works for every featurizer and
-predictor.
+**The raw measure.** :class:`~admet_xspec.data.applicability_domain.TanimotoKnnDomain` (``tanimoto_knn.gin``) scores a
+molecule by its mean Tanimoto similarity (2048-bit ECFP4) to the ``k`` most similar training molecules (5 by default),
+and also reports the most similar training molecule. It does not depend on the model, so it works for every featurizer
+and predictor.
 
-**The threshold.** Each training molecule is scored against the rest of the training set (leave-one-out). A molecule is
-in the domain if its score is at least the ``threshold_percentile``-th percentile of these scores (5 by default), so
-95% of the training set is in the domain by construction. Duplicate training SMILES are counted once.
+**The support score.** The raw similarity is hard to read on its own: what counts as "close" differs widely between
+endpoints, so 0.42 means one thing for a congeneric series and another for a diverse screening set. The domain
+therefore re-expresses it on a common 0-1 scale. Every training molecule is scored against the rest of the training set
+(leave-one-out), and ``ad_support`` is the fraction of those molecules a query is at least as well supported as:
+
+.. code-block:: text
+
+   ad_support = 0.00   as well supported as the least typical training molecule
+   ad_support = 0.50   as well supported as the median training molecule
+   ad_support = 1.00   as well supported as the most typical training molecule
+
+This is the inverse of ``np.percentile`` over the leave-one-out scores, evaluated on a fixed grid of 1001 percentile
+knots (0.1-percentile resolution) and linearly interpolated in between. Because the scale is defined by the training
+distribution rather than by the batch being scored, the numbers are comparable across endpoints, models and runs.
+Duplicate training SMILES are counted once.
+
+**Deciles.** ``ad_support_decile`` bins the score into tenths: decile :math:`d` holds the molecules whose support falls
+in :math:`((d-1)/10,\, d/10]`, so 1 is the least supported tenth of the training distribution and 10 the best. Deciles
+are the unit the calibration report and the logs are written in, because they are coarse enough to carry metrics and
+still comparable between runs.
 
 .. code-block:: text
 
@@ -358,11 +415,51 @@ in the domain if its score is at least the ``threshold_percentile``-th percentil
    TanimotoKnnDomain.threshold_percentile = 5.0
    TanimotoKnnDomain.reference_sources = None   # e.g. ['AChE_human_pIC50'] to ignore augmenting data
 
-**Calibration.** A threshold alone does not show that the domain matters for a given model. Each model therefore gets a
-calibration report: its test-set metrics for molecules inside and outside the domain, and for each quartile of the
-domain score. If out-of-domain errors are not clearly worse, the domain is not informative for that model. The report
-is computed with ``model.pkl``, the model trained on the train split. Random splits leave few test molecules outside
-the domain, so scaffold splits give more informative calibrations.
+``threshold_percentile`` (5 by default) sets ``threshold_``, the raw similarity at that percentile of the reference
+molecules' leave-one-out scores. It is the one knot the support scale is pinned to exactly, so that floating-point
+interpolation cannot move a molecule across it. It is **not** a verdict on any molecule: nothing in the pipeline
+classifies predictions as in or out of the domain, and no boolean of that kind is written anywhere.
+
+.. note::
+
+   Support measures *support*, not accuracy. It tracks error well in aggregate and only weakly for any individual
+   molecule, so a molecule in decile 2 is not necessarily mispredicted — the model is merely extrapolating there. This
+   is why the per-decile metrics below, not the score of a single molecule, are what tell you where a given model
+   stops being reliable.
+
+**Calibration.** A scale alone does not show that support matters for a given model. Each model therefore gets a
+calibration report: its test-set metrics **per decile of the support score**. If the metrics do not deteriorate towards
+the low deciles, support is not informative for that model. The report is computed with ``model.pkl``, the model
+trained on the train split, and saved as ``calibration.yaml``:
+
+.. code-block:: yaml
+
+   domain: tanimoto_knn_domain_1f43c
+   threshold: 0.187                    # raw similarity at `threshold_percentile`
+   reference_score_quantiles:          # leave-one-out scores of the training molecules
+     p5: 0.187
+     p25: 0.241
+     p50: 0.303
+     p75: 0.388
+     p95: 0.561
+   n_test: 412
+   support_deciles:                    # the headline: metrics per tenth
+     - decile: 1
+       support_range: [0.0, 0.1]
+       n: 54
+       metrics: {r2: 0.21, rmse: 0.98, ...}
+     - ...
+   similarity_bins:                    # quartiles of the raw similarity
+     - similarity_range: [0.09, 0.22]
+       n: 103
+       metrics: {...}
+
+The ``support_deciles`` edges are fixed by the training distribution, which is what makes them comparable across
+models. ``similarity_bins`` adds quartiles of the raw similarity for reference, but their edges are quantiles of
+*this* test set and so do not transfer. A subset of fewer than two molecules, or one where a metric is undefined
+(e.g. ROC-AUC of a single-class subset), gets ``metrics: null`` and a ``note`` saying why.
+
+Random splits leave few test molecules in the low deciles, so scaffold splits give more informative calibrations.
 
 **Storage.** A fitted domain depends only on the training data, so it is saved once per split and shared by every model
 trained on it. Each model keeps only its calibration:
@@ -395,8 +492,37 @@ two ways to add them:
 
      python applicability_domain.py --models 'AChE_human_pIC50_*' --splits 'scaffold_*'
 
-  Each split's domain is fitted once, then every model with a ``model.pkl`` is calibrated. ``--cfg`` selects another
-  domain config, ``--no-calibrate`` only fits the domains, and ``--override-cache`` refits and recalibrates.
+  Each split's domain is fitted once (both ``domain.pkl`` and ``domain_refit.pkl``), then every model with a
+  ``model.pkl`` is calibrated against it.
+
+  .. list-table::
+     :header-rows: 1
+     :widths: 30 20 50
+
+     * - Option
+       - Default
+       - Description
+     * - ``--cfg`` / ``-c``
+       - ``configs/applicability_domains/tanimoto_knn.gin``
+       - Gin config of the applicability domain.
+     * - ``--data-interface-cfg``
+       - ``configs/data_interface/data_interface.gin``
+       - Gin config of the data interface, i.e. where the cache lives.
+     * - ``--models``
+       - ``*``
+       - Glob pattern over model cache keys.
+     * - ``--splits``
+       - ``*``
+       - Glob pattern over split (data) cache keys.
+     * - ``--no-calibrate``
+       - off
+       - Only fit the domains; skip calibrating them against saved models.
+     * - ``--override-cache``
+       - off
+       - Refit domains and recalibrate even if they are already saved.
+     * - ``--log-level``
+       - ``INFO``
+       - One of ``DEBUG``, ``INFO``, ``WARNING``, ``ERROR``, ``CRITICAL``.
 - To process a single experiment, swap its processing plan for ``configs/processing_plans/fit_applicability_domain.gin``
   and add the three lines above. The plan neither loads data nor trains; it uses the cache keys of the experiment.
 

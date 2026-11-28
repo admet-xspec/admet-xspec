@@ -172,7 +172,14 @@ support vector machine (``svm``). The MLP has some specifics described in :ref:`
 .. note::
 
    The ``admet_xspec/predictor`` package also contains XGBoost predictors (``XGBoostClassifier``, ``XGBoostRegressor``). They
-   are experimental and have no ready-made config files yet.
+   are experimental and have no ready-made config files yet. Likewise,
+   :class:`~admet_xspec.data.featurizer.PropertyEcfpFeaturizer`, which concatenates the RDKit descriptors with an ECFP
+   block, has no ready-made config; configure it directly if you want it.
+
+.. note::
+
+   The stability triage tool (:doc:`stability`) is the one part of the project that is **not** gin-configured. It is
+   a standalone script taking command-line arguments and an optional YAML or JSON weighting file.
 
 Similarity filters
 ------------------

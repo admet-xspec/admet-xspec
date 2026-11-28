@@ -83,8 +83,16 @@ close the molecule is to the model's training data:
 
 The fitted domain is loaded from the cached split named by ``data_cache_key``, matching the loaded model:
 ``domain_refit.pkl`` for the refit model, ``domain.pkl`` for ``model.pkl``. If it is missing, it is fitted on the cached
-split and saved. The log reports how many molecules are in the domain and, if the model was calibrated, its test metrics
-inside and outside the domain.
+split and saved. The log reports how the scored molecules spread across the applicability deciles and, if the model was
+calibrated, its test metrics per decile:
+
+.. code-block:: text
+
+   Applicability domain `tanimoto_knn_domain_1f43c`: 1874 molecules scored,
+   by decile (10 = best supported): 1:142, 2:98, 3:121, ..., 10:263
+   Calibration on the test set of `model.pkl`:
+   * Test set: 412 molecules, by applicability decile (10 = best supported)
+   * decile  1 (0.0-0.1], n=54: r2=0.213, rmse=0.981, ...
 
 The domain is resolved before predicting, so a missing domain never costs the predictions:
 
@@ -93,8 +101,10 @@ The domain is resolved before predicting, so a missing domain never costs the pr
 - Otherwise, a domain that cannot be loaded or fitted (e.g. because the model's split is no longer cached) is skipped
   with a warning. The predictions are saved as usual, without the domain columns.
 
-Out-of-domain predictions are flagged, not dropped. Use the ``*_ad_similarity`` column to rank them, and the
-``*_ad_nearest_smiles`` column to check what the model's judgement is based on.
+Nothing is dropped and nothing is labelled as out of domain: every molecule gets a prediction and a continuous
+support score next to it. Rank the predictions by ``*_ad_support`` (or group them by ``*_ad_support_decile``) and read
+the model's per-decile calibration to decide how far down that ranking you are willing to trust it. The
+``*_ad_nearest_smiles`` column shows the training molecule each judgement is based on.
 
 Settings
 --------
@@ -139,11 +149,15 @@ The results are written to
 - ``predictions.csv`` -- the input data with the ``<smiles_col>_clean`` column and a prediction column named after
   the model's test-origin dataset (e.g. ``AChE_human_pIC50``). For classifiers, this column holds the predicted
   probability of class ``1``, and an additional ``<name>_class`` column holds the predicted class.
-- With an applicability domain, three more columns per model: ``<name>_ad_similarity`` (the domain score),
-  ``<name>_ad_in_domain`` (``True`` if the score reaches the domain's threshold) and ``<name>_ad_nearest_smiles`` (the
-  most similar training molecule). They are empty for invalid SMILES.
+- With an applicability domain, four more columns per model: ``<name>_ad_support`` (the 0-1 applicability score,
+  the fraction of training molecules this one is at least as well supported as), ``<name>_ad_support_decile``
+  (its tenth, 10 being the best supported), ``<name>_ad_similarity`` (the raw mean Tanimoto similarity the score
+  is derived from) and ``<name>_ad_nearest_smiles`` (the most similar training molecule). They are empty for
+  invalid SMILES.
 - ``metrics.yaml`` -- only if the metrics were computed (see ``do_evaluate``). With an applicability domain, an
-  ``applicability_domain`` section holds the metrics of the molecules inside and outside the domain.
+  ``applicability_domain`` section holds ``support_deciles``: the metrics of each decile of the applicability
+  score, which show where the model stops being reliable. Decile edges are fixed by the training distribution,
+  so they are comparable across models and runs.
 - ``operative_config.gin`` and the console log of the run.
 
 .. _external-inference:
@@ -151,155 +165,9 @@ The results are written to
 Inference from another project
 ------------------------------
 
-.. admonition:: Goals
-   :class: tip
+``predict.py`` needs this repository: its gin configs, its cache layout and its pinned dependencies. That is right for
+experiments and wrong for a project that only wants predictions, especially one that cannot adopt ``numpy==2.3.3`` and
+``scikit-learn==1.7.2``.
 
-   After reading this section, you will be able to use a trained model from a project that
-   has its own library versions, without installing ADMET-XSpec there.
-
-``predict.py`` needs this repository: its gin configs, its cache layout and its pinned
-dependencies. That is right for experiments and wrong for a project that only wants
-predictions, especially one that cannot adopt ``numpy==2.3.3`` and ``scikit-learn==1.7.2``.
-
-For that case, export the model as a **bundle** and read it with **mini-xspec**, a small
-package containing only the inference path. It declares version ranges rather than pins, so
-it installs next to whatever the consuming project already uses.
-
-Exporting a bundle
-~~~~~~~~~~~~~~~~~~
-
-.. code:: bash
-
-   python -m scripts.export_bundle \
-       --model-key LogD_MoleculeNet_LightGBM_reg_maplight_featurizer_2d9ee \
-       --data-key  scaffold_7764c_nofilter_15c7f \
-       --name logd --out bundles
-
-   # with its applicability domain, if one is fitted for the split
-   python -m scripts.export_bundle --model-key ... --data-key ... \
-       --domain-key tanimoto_knn_domain_1f43c --name logd --out bundles
-
-   # or every model in the cache
-   python -m scripts.export_bundle --all --out bundles
-
-A bundle is a directory holding the fitted estimator, a JSON description of the feature
-pipeline, the scaler's parameters, the applicability domain and a set of reference
-predictions. The estimator is written on its own, so the only classes pickled into a bundle
-belong to scikit-learn, LightGBM or XGBoost; nothing in it refers to this package.
-
-Using a bundle
-~~~~~~~~~~~~~~
-
-In the consuming project. mini-xspec is not published to PyPI, so install it from a
-checkout of this repository, or straight from git:
-
-.. code:: bash
-
-   pip install ./admet-xspec/mini-xspec
-   pip install "mini-xspec[lightgbm] @ git+https://github.com/admet-xspec/admet-xspec#subdirectory=mini-xspec"
-
-The ``lightgbm`` and ``xgboost`` extras match the estimator the bundle holds; random
-forests, SVMs and MLPs need nothing beyond the base dependencies.
-
-.. code-block:: python
-
-   from mini_xspec import Predictor, PredictorSet
-
-   logd = Predictor.from_bundle("bundles/logd", n_threads=1)
-   logd.predict(["CCO", "CC(=O)Oc1ccccc1C(=O)O"])
-
-   panel = PredictorSet.from_directory("bundles")   # one row per molecule, all endpoints
-   panel.predict(["CCO", "CC(=O)Oc1ccccc1C(=O)O"])
-
-SMILES are standardized with the same salt stripping, neutralization and canonicalization
-the training pipeline applies, invalid SMILES get empty predictions and a reason, and the
-output columns match ``predictions.csv`` above.
-
-Applicability domains in bundles
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Bundles carry the applicability domain, so predictions made from another project are scored
-for distance to the training data exactly as ``predict.py`` scores them.
-
-A domain belongs to a *split*, not to a model (see :ref:`applicability-domain`), and it has
-to be fitted before it can be exported. If it is not fitted yet:
-
-.. code:: bash
-
-   python applicability_domain.py --models 'LogD_MoleculeNet_*' --splits 'scaffold_*'
-
-Then pass its cache key to the exporter:
-
-.. code:: bash
-
-   python -m scripts.export_bundle --model-key ... --data-key ... \
-       --domain-key tanimoto_knn_domain_1f43c --name logd --out bundles
-
-Exporting fails with a message naming the domain if it is not fitted, rather than quietly
-producing a bundle without one. Without ``--domain-key`` the bundle simply has no domain
-and the columns below are absent.
-
-What ends up in the bundle is the reference set itself: the training fingerprints packed
-bit-wise, their popcounts, the reference SMILES and the fitted threshold, in ``arrays.npz``.
-No pickled domain object, and nothing that needs this package to read. For a 4200-molecule
-2048-bit reference set that is about 370 kB.
-
-``predict`` then adds three columns per model, named as in ``predictions.csv`` above:
-
-.. code-block:: python
-
-   from mini_xspec import Predictor
-
-   logd = Predictor.from_bundle("bundles/logd")
-   logd.predict(["CC(=O)Oc1ccccc1C(=O)O", "[Si](C)(C)(C)O[Si](C)(C)C"])
-
-.. code-block:: text
-
-                      smiles  LogD_MoleculeNet  ..._ad_similarity  ..._ad_in_domain  ..._ad_nearest_smiles
-       CC(=O)Oc1ccccc1C(=O)O         -0.730579           0.386325              True        O=C(O)c1ccccc1O
-   [Si](C)(C)(C)O[Si](C)(C)C          2.411247           0.118308             False   CN(C)c1nc(N(C)C)nc...
-
-The scores, the in-domain flags and the nearest training molecule are identical to what
-this repository produces for the same model: the bundle carries the domain's own reference
-fingerprints and threshold, and mini-xspec re-implements the same scoring over them.
-
-Two practical notes. The reference fingerprints are the largest part of most bundles, so
-pass ``with_domain=False`` to :meth:`Predictor.from_bundle` when the domain columns are not
-needed and the memory matters. And a reference set is a list of training SMILES: if a model
-was trained on data that cannot be redistributed, its domain should not be exported either.
-
-Per-model calibration (test metrics inside and outside the domain) is *not* part of a
-bundle. It describes how a model behaved on its test split, which is a property of the
-experiment rather than something needed to predict, and it stays in the model directory.
-
-Why bundles are verified on load
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Library versions change predictions without raising anything. RDKit 2025.03, for instance,
-re-ordered the columns of the ErG fingerprint that :class:`~admet_xspec.data.featurizer.MapLightFeaturizer`
-uses, so a MapLight model reads permuted features under an older RDKit and returns wrong
-numbers silently. :class:`~admet_xspec.data.featurizer.PropertyFeaturizer` had a related
-hazard until its descriptor list was pinned: it read every descriptor the installed RDKit
-offered, and that list grows between releases.
-
-Bundles handle both. Both descriptor featurizers are pinned to a fixed list of names, the
-bundle records that list, and mini-xspec computes those descriptors by name, so a mismatch
-raises instead of shifting columns. And every bundle stores the predictions it
-made at export, which ``mini-xspec`` re-checks on load, refusing to return numbers it
-cannot reproduce. See ``mini-xspec/README.md`` for the full format and the version ranges
-that have been verified.
-
-Keeping the two in step
-~~~~~~~~~~~~~~~~~~~~~~~
-
-mini-xspec carries its own copy of the feature pipeline rather than importing this package,
-which is what lets it stay dependency-light. The cost is that a featurizer, the SMILES
-standardization or the prediction path cannot be changed on one side alone: both
-implementations have to be changed together.
-
-Nothing currently checks that automatically -- the repository has no cross-package parity
-suite -- so the safeguard is the one each bundle carries. ``reference.csv`` is written with
-the predictions this repository made at export time, and :meth:`Predictor.from_bundle`
-re-predicts those molecules on every load, so a divergence surfaces as a refused load rather
-than as wrong numbers. It catches a drift when the bundle is used, not when the code is
-changed, which is why a change to either side is worth exporting a bundle and loading it.
+For that case, export the model as a **bundle** and read it with **mini-xspec**, a small package containing only the
+inference path. See :doc:`bundles`.

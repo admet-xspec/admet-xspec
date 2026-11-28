@@ -30,6 +30,28 @@ Predictors
 
 .. automodule:: admet_xspec.predictor.scikit_predictors
 
+Model export
+------------
+
+See :doc:`bundles` for the bundle format and for ``mini_xspec``, the package that reads one.
+
+.. automodule:: admet_xspec.export
+
+Chemical stability
+------------------
+
+See :doc:`stability` for how these are used.
+
+.. automodule:: admet_xspec.stability.checker
+
+.. automodule:: admet_xspec.stability.scoring
+
+.. automodule:: admet_xspec.stability.catalog
+
+.. automodule:: admet_xspec.stability.config
+
+.. automodule:: admet_xspec.stability.io
+
 Utilities
 ---------
 
