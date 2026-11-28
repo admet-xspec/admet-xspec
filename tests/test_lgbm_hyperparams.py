@@ -4,8 +4,8 @@ import gin
 import optuna
 import pytest
 
-import src.processing_pipeline  # noqa: F401  (registers `ProcessingPipeline`)
-from src.predictor.scikit_predictors import (
+import admet_xspec.processing_pipeline  # noqa: F401  (registers `ProcessingPipeline`)
+from admet_xspec.predictor.scikit_predictors import (
     LightGbmClassifier,
     LightGbmRegressor,
     RfRegressor,

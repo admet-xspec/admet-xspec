@@ -13,9 +13,9 @@ import sklearn.neural_network
 import xgboost as xgb
 from sklearn.exceptions import ConvergenceWarning
 
-from src.predictor.predictor_base import BinaryClassifierBase, RegressorBase
-from src.predictor.scikit_base import ScikitPredictorBase
-from src.utils import sample_optuna_params
+from admet_xspec.predictor.predictor_base import BinaryClassifierBase, RegressorBase
+from admet_xspec.predictor.scikit_base import ScikitPredictorBase
+from admet_xspec.utils import sample_optuna_params
 
 
 class _ScikitEstimatorBase(ScikitPredictorBase):

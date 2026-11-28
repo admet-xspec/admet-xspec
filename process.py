@@ -1,6 +1,6 @@
 """Run the training/processing pipeline from a gin configuration."""
 
-from src.processing_pipeline import ProcessingPipeline
+from admet_xspec.processing_pipeline import ProcessingPipeline
 import logging
 import time
 import tempfile

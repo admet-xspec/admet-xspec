@@ -11,7 +11,7 @@ from typing import Callable, Optional
 CleanFn = Callable[..., Optional[str]]
 
 try:  # pragma: no cover - depends on the host codebase
-    from src.utils import get_clean_smiles as _project_cleaner
+    from admet_xspec.utils import get_clean_smiles as _project_cleaner
 except Exception:  # anything raised at import time, not only ImportError
     _project_cleaner = None
 

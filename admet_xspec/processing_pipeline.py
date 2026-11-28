@@ -14,17 +14,17 @@ import pandas as pd
 from threadpoolctl import threadpool_limits
 from tqdm import tqdm
 
-from src.data.applicability_domain import (
+from admet_xspec.data.applicability_domain import (
     ApplicabilityDomainBase,
     fit_domain_for_model,
 )
-from src.data.data_interface import DataInterface
-from src.data.featurizer import FeaturizerBase
-from src.data.sim_filter import SimilarityFilterBase
-from src.data.split import DataSplitterBase
-from src.data.utils import get_label_counts
-from src.predictor.predictor_base import PredictorBase
-from src.utils import (
+from admet_xspec.data.data_interface import DataInterface
+from admet_xspec.data.featurizer import FeaturizerBase
+from admet_xspec.data.sim_filter import SimilarityFilterBase
+from admet_xspec.data.split import DataSplitterBase
+from admet_xspec.data.utils import get_label_counts
+from admet_xspec.predictor.predictor_base import PredictorBase
+from admet_xspec.utils import (
     format_cli_bar_chart,
     format_cli_histogram,
     get_available_cpus,

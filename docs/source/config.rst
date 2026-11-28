@@ -165,7 +165,7 @@ support vector machine (``svm``). The MLP has some specifics described in :ref:`
 
 .. note::
 
-   The ``src/predictor`` package also contains XGBoost predictors (``XGBoostClassifier``, ``XGBoostRegressor``). They
+   The ``admet_xspec/predictor`` package also contains XGBoost predictors (``XGBoostClassifier``, ``XGBoostRegressor``). They
    are experimental and have no ready-made config files yet.
 
 Similarity filters

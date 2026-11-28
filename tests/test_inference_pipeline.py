@@ -6,11 +6,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.data.applicability_domain import TanimotoKnnDomain
-from src.data.data_interface import DataInterface
-from src.data.featurizer import EcfpFeaturizer, PropertyEcfpFeaturizer
-from src.inference_pipeline import InferencePipeline
-from src.predictor.scikit_predictors import RfClassifier, RfRegressor
+from admet_xspec.data.applicability_domain import TanimotoKnnDomain
+from admet_xspec.data.data_interface import DataInterface
+from admet_xspec.data.featurizer import EcfpFeaturizer, PropertyEcfpFeaturizer
+from admet_xspec.inference_pipeline import InferencePipeline
+from admet_xspec.predictor.scikit_predictors import RfClassifier, RfRegressor
 
 MODEL_KEY, SPLIT_KEY = "model", "split"
 

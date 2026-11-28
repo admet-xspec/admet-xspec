@@ -20,7 +20,9 @@ TMP_SUFFIX = ".tmp"
 
 
 def _tmp_path_for(path: Path) -> Path:
-    return path.parent / f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}{TMP_SUFFIX}"
+    return (
+        path.parent / f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}{TMP_SUFFIX}"
+    )
 
 
 def _replace(src: Path, dst: Path, retries: int = 8, base_delay: float = 0.05) -> None:
@@ -84,6 +86,11 @@ def atomic_copy_file(src: Path, dst: Path) -> None:
 
 
 def load_pickle(path: Path) -> Any:
+    """Unpickle `path`, including files written before the `src` -> `admet_xspec` rename."""
+    # Imported here: the alias shim imports this package, which imports this module.
+    from admet_xspec._legacy_pickle import install_legacy_module_aliases
+
+    install_legacy_module_aliases()
     with open(path, "rb") as fh:
         return pickle.load(fh)
 

@@ -6,7 +6,7 @@ import pandas as pd
 from rdkit import DataStructs
 from rdkit.DataStructs import ExplicitBitVect
 
-from src.data.featurizer import EcfpFeaturizer, FeaturizerBase
+from admet_xspec.data.featurizer import EcfpFeaturizer, FeaturizerBase
 
 
 def get_label_counts(df: pd.DataFrame, column_name="source") -> dict:

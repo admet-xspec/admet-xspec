@@ -9,7 +9,7 @@ import gin
 import numpy as np
 import pandas as pd
 
-from src.data.fs_utils import (
+from admet_xspec.data.fs_utils import (
     atomic_copy_file,
     atomic_pickle_dump,
     atomic_to_csv,
@@ -27,9 +27,9 @@ from src.data.fs_utils import (
     remove_stale_tmp_files,
     safe_load_yaml,
 )
-from src.data.utils import get_label_counts
-from src.utils import detect_csv_delimiter, get_clean_smiles
-from src.predictor.predictor_base import PredictorBase
+from admet_xspec.data.utils import get_label_counts
+from admet_xspec.utils import detect_csv_delimiter, get_clean_smiles
+from admet_xspec.predictor.predictor_base import PredictorBase
 
 _Split = namedtuple("_Split", ["friendly_name", "timestamp"])
 

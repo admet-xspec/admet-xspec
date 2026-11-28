@@ -1,8 +1,8 @@
 """Annotate a CSV of SMILES with BRENK structural alerts.
 
 Every one of the 105 BRENK criteria becomes a binary column, alongside per-axis
-stability scores and a tier. See `src/stability/ALERTS.md` for what the alerts
-mean and `src/stability/README.md` for the output schema.
+stability scores and a tier. See `admet_xspec/stability/ALERTS.md` for what the alerts
+mean and `admet_xspec/stability/README.md` for the output schema.
 
 Example:
     python stability.py -i compounds.csv -o alerts.csv --smiles-col smiles
@@ -15,8 +15,8 @@ import time
 
 import pandas as pd
 
-from src.data.data_interface import DataInterface
-from src.stability.checker import BrenkChecker
+from admet_xspec.data.data_interface import DataInterface
+from admet_xspec.stability.checker import BrenkChecker
 
 import warnings
 
@@ -187,8 +187,8 @@ if __name__ == "__main__":
         results.to_csv(path, index=False)
         if not args.no_metadata:
             # The sidecar maps alert columns to BRENK descriptions and lets
-            # `src.stability.io.read_results` restore nullable dtypes.
-            from src.stability.io import write_metadata
+            # `admet_xspec.stability.io.read_results` restore nullable dtypes.
+            from admet_xspec.stability.io import write_metadata
 
             write_metadata(checker, alerts_df, path)
 

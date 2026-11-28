@@ -8,8 +8,8 @@ import optuna
 import pandas as pd
 from sklearn.model_selection import KFold, StratifiedKFold
 
-from src.data.featurizer import FeaturizerBase
-from src.utils import get_metric_callable, sample_optuna_params
+from admet_xspec.data.featurizer import FeaturizerBase
+from admet_xspec.utils import get_metric_callable, sample_optuna_params
 
 
 HyperParams = dict[str, Any]

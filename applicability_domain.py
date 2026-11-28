@@ -18,12 +18,12 @@ from collections import defaultdict
 
 import gin
 
-from src.data.applicability_domain import (
+from admet_xspec.data.applicability_domain import (
     ApplicabilityDomainBase,
     fit_domain_for_model,
     get_or_fit_domain,
 )
-from src.data.data_interface import DataInterface
+from admet_xspec.data.data_interface import DataInterface
 
 import warnings
 

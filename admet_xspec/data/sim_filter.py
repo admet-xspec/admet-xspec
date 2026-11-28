@@ -6,8 +6,8 @@ from typing import Hashable, Tuple
 import gin
 import pandas as pd
 
-from src.data.featurizer import FeaturizerBase
-from src.data.utils import TanimotoCalculator
+from admet_xspec.data.featurizer import FeaturizerBase
+from admet_xspec.data.utils import TanimotoCalculator
 
 
 class SimilarityFilterBase(abc.ABC):

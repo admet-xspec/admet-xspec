@@ -17,9 +17,9 @@ import gin
 import numpy as np
 import pandas as pd
 
-from src.data.data_interface import DataInterface
-from src.data.featurizer import FeaturizerBase
-from src.predictor.predictor_base import PredictorBase
+from admet_xspec.data.data_interface import DataInterface
+from admet_xspec.data.featurizer import FeaturizerBase
+from admet_xspec.predictor.predictor_base import PredictorBase
 
 # Subsets smaller than this get no metrics; most metrics are undefined below it.
 _MIN_SUBSET_SIZE = 2

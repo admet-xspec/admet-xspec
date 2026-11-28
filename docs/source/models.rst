@@ -38,17 +38,17 @@ How raw data is prepared
 Let's discuss the flow of data through the training pipeline in terms of three major steps:
 
 #. **Arriving at the prepared dataset.** This is handled by the
-   :class:`~src.data.data_interface.DataInterface` class. The SMILES strings are canonicalized and neutralized, the
+   :class:`~admet_xspec.data.data_interface.DataInterface` class. The SMILES strings are canonicalized and neutralized, the
    counterions are stripped, and the labels are filtered and transformed according to the dataset's own
    ``params.yaml`` (see :doc:`sourcing_data`).
 #. **Splitting the prepared human data** (and integrating augmenting data) to form
    the human test set and (augmented) train set. This is accomplished
-   with :class:`~src.processing_pipeline.ProcessingPipeline`, relying on
-   :class:`~src.data.data_interface.DataInterface` for data-loading operations and weaving in some of its own
+   with :class:`~admet_xspec.processing_pipeline.ProcessingPipeline`, relying on
+   :class:`~admet_xspec.data.data_interface.DataInterface` for data-loading operations and weaving in some of its own
    manipulations.
 #. **Filtering the augmenting train samples by minimum Tanimoto distance** to
    molecules present in the whole human dataset / human test set. This is achieved through using
-   :class:`~src.data.sim_filter.SimilarityFilterBase` in :class:`~src.processing_pipeline.ProcessingPipeline`.
+   :class:`~admet_xspec.data.sim_filter.SimilarityFilterBase` in :class:`~admet_xspec.processing_pipeline.ProcessingPipeline`.
 
 .. _arriving-at-the-prepared-dataset:
 
@@ -88,7 +88,7 @@ following qualities:
 
 1. Of the molecules in the raw ``.csv``, only those whose SMILES successfully passed canonicalization, neutralization
    and counterion-stripping remain; for the exact details of this step, see
-   :func:`~src.utils.get_clean_smiles`.
+   :func:`~admet_xspec.utils.get_clean_smiles`.
 
 2. Of those molecules, only those that met all ``filter_criteria`` (here: standard unit, standard type and, if
    applicable, standard relation) remain. In the case of transforming ChEMBL data to binary classification,
@@ -117,8 +117,8 @@ split is therefore performed on the test-origin (human) dataset only. If any aug
 to be included, only the human train set is augmented by concatenation with the new data. Every row keeps the friendly
 name of its dataset in the ``source`` column.
 
-The data splitting functionality is handled by the :class:`~src.data.split.DataSplitterBase` class
-(:class:`~src.data.split.RandomSplitter`, :class:`~src.data.split.ScaffoldSplitter`).
+The data splitting functionality is handled by the :class:`~admet_xspec.data.split.DataSplitterBase` class
+(:class:`~admet_xspec.data.split.RandomSplitter`, :class:`~admet_xspec.data.split.ScaffoldSplitter`).
 
 Filtering the augmenting data by Tanimoto distance
 --------------------------------------------------
@@ -129,7 +129,7 @@ on their similarity to molecules present in the full human dataset or just the h
 be used to ensure that the label noise introduced by near-duplicate molecules from the rat or mouse datasets does not
 throw off the model's performance on the human test set.** The available filters are described in :doc:`config`.
 
-The filtering functionality is handled by the :class:`~src.data.sim_filter.SimilarityFilterBase` class.
+The filtering functionality is handled by the :class:`~admet_xspec.data.sim_filter.SimilarityFilterBase` class.
 
 Hyperparameter search space configs
 -----------------------------------
@@ -193,8 +193,8 @@ to control how the CPU budget is shared between trials.
 MLP predictors
 --------------
 
-:class:`~src.predictor.scikit_predictors.MlpRegressor` (``MLP_reg``) and
-:class:`~src.predictor.scikit_predictors.MlpClassifier` (``MLP_clf``) wrap scikit-learn's
+:class:`~admet_xspec.predictor.scikit_predictors.MlpRegressor` (``MLP_reg``) and
+:class:`~admet_xspec.predictor.scikit_predictors.MlpClassifier` (``MLP_clf``) wrap scikit-learn's
 ``MLPRegressor`` and ``MLPClassifier``. They are configured in ``configs/predictors/{classifiers,regressors}/mlp.gin``
 (and ``mlp_attributed.gin``), and ``configs/examples/train_mlp_optimize.gin`` is a ready-to-run experiment that
 optimizes an MLP regressor:
@@ -276,7 +276,7 @@ the features.
 MapLight featurizer
 -------------------
 
-:class:`~src.data.featurizer.MapLightFeaturizer` (``configs/featurizers/maplight.gin``) reproduces the features of
+:class:`~admet_xspec.data.featurizer.MapLightFeaturizer` (``configs/featurizers/maplight.gin``) reproduces the features of
 MapLight (`Notwell & Wood, 2023 <https://arxiv.org/abs/2310.00174>`_), a combination of molecular fingerprints and
 descriptors evaluated on the Therapeutics Data Commons ADMET benchmark (`reference implementation
 <https://github.com/maplightrx/MapLight-TDC/blob/main/maplight.py>`_). Each molecule gets four blocks of features,
@@ -333,9 +333,9 @@ Applicability domain
 
 A model is only reliable for molecules that resemble its training data. The **applicability domain** (AD) measures
 that resemblance, so predictions for unfamiliar molecules can be flagged. It is configured in
-``configs/applicability_domains/`` and implemented in :mod:`src.data.applicability_domain`.
+``configs/applicability_domains/`` and implemented in :mod:`admet_xspec.data.applicability_domain`.
 
-**The measure.** :class:`~src.data.applicability_domain.TanimotoKnnDomain` (``tanimoto_knn.gin``) scores a molecule by
+**The measure.** :class:`~admet_xspec.data.applicability_domain.TanimotoKnnDomain` (``tanimoto_knn.gin``) scores a molecule by
 its mean Tanimoto similarity (2048-bit ECFP4) to the ``k`` most similar training molecules (5 by default), and also
 reports the most similar training molecule. It does not depend on the model, so it works for every featurizer and
 predictor.
@@ -404,7 +404,7 @@ Where are the models saved?
    successful training run outputted to ``data/cache``.
 
 Models are outputted to ``data/cache/models``. Let's look at an example of
-the result of a :class:`~src.processing_pipeline.ProcessingPipeline` run that successfully trained a
+the result of a :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` run that successfully trained a
 model:
 
 .. code-block:: text
@@ -443,7 +443,7 @@ Let us now discuss the contents of each of these files:
    (only with ``do_refit_final_model = True`` and ``do_save_trained_model = True``).
 
 #. ``model_metadata.yaml`` contains some useful metadata about the model, including the exact components of
-   the :class:`~src.processing_pipeline.ProcessingPipeline` config used to train it.
+   the :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` config used to train it.
 
 #. ``model.pkl`` is a binary file containing the model trained on the train set only
    (only with ``do_save_trained_model = True``).

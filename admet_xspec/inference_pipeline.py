@@ -10,16 +10,16 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from src.data.applicability_domain import (
+from admet_xspec.data.applicability_domain import (
     ApplicabilityDomainBase,
     get_or_fit_domain,
     log_calibration,
     subset_metrics,
 )
-from src.data.data_interface import DataInterface
-from src.data.fs_utils import atomic_copy_file
-from src.predictor.predictor_base import BinaryClassifierBase, PredictorBase
-from src.utils import get_clean_smiles, log_markdown_table
+from admet_xspec.data.data_interface import DataInterface
+from admet_xspec.data.fs_utils import atomic_copy_file
+from admet_xspec.predictor.predictor_base import BinaryClassifierBase, PredictorBase
+from admet_xspec.utils import get_clean_smiles, log_markdown_table
 
 
 @gin.configurable

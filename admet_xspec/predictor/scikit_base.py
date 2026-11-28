@@ -7,7 +7,7 @@ import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.utils.validation import check_array
 
-from src.data.featurizer import FeaturizerBase
+from admet_xspec.data.featurizer import FeaturizerBase
 
 
 class ScikitPredictorBase(abc.ABC):
