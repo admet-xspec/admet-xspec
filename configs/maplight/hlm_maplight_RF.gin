@@ -1,0 +1,27 @@
+#=====================[ADMET-XSpec]=====================#
+#----------------------[pipeline]-----------------------#
+
+include 'configs/processing_plans/train_optimize.gin'
+include 'configs/splitters/scaffold.gin'			        # scaffold split
+include 'configs/featurizers/maplight.gin'			    # MapLight featurization
+include 'configs/sim_filters/none.gin'				        # no filter applied for augumenting datasets
+include 'configs/predictors/classifiers/rf.gin'			    # RandomForest classifier model
+
+#------------------------[data]-------------------------#
+
+ProcessingPipeline.datasets = [					            # listing datasets by friendly names
+    'hlm'					                # (see data/datasets/registry.txt)
+]
+
+ProcessingPipeline.test_origin_dataset = 'hlm'	# hlm data to populate the test set
+ProcessingPipeline.task_setting = 'binary_classification'
+
+#========================================================#
+# Advanced gin config settings
+include 'configs/data_interface/data_interface.gin'
+ProcessingPipeline.hyperparams_source_sim_filter = None
+ProcessingPipeline.data_interface = %data_interface
+ProcessingPipeline.splitter = %splitter
+ProcessingPipeline.featurizer = %featurizer
+ProcessingPipeline.sim_filter = %sim_filter
+ProcessingPipeline.predictor = %predictor
