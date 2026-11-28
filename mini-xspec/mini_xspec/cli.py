@@ -40,7 +40,10 @@ def _cmd_info(args: argparse.Namespace) -> int:
 
 
 def _cmd_verify(args: argparse.Namespace) -> int:
-    predictor = Predictor.from_bundle(args.bundle)
+    # Verifying on load would raise before the guarded call below, so a failing
+    # bundle would print a traceback instead of the message, and `--rtol`/`--atol`
+    # would never reach the comparison this subcommand exists to make.
+    predictor = Predictor.from_bundle(args.bundle, verify=False)
     try:
         report = predictor.verify(rtol=args.rtol, atol=args.atol)
     except VerificationError as exc:
