@@ -154,7 +154,11 @@ def get_metric_callable(metric_name: str):
         "mae": metrics.mean_absolute_error,
         "r2": metrics.r2_score,
         "rmse": metrics.root_mean_squared_error,
-        "spearman": lambda y_true, y_pred: stats.spearmanr(y_true, y_pred).correlation,
+        # float() keeps the numpy scalar out of the YAML metrics file, where it
+        # would otherwise be dumped as an opaque pickled object.
+        "spearman": lambda y_true, y_pred: float(
+            stats.spearmanr(y_true, y_pred).correlation
+        ),
         "pr_auc": pr_auc_score,
     }
     if metric_name not in metrics_dict:
