@@ -2,7 +2,7 @@
 Choosing your processing plan
 =============================
 
-**The main goal of** :class:`~src.processing_pipeline.ProcessingPipeline` **is to provide a single interface for
+**The main goal of** :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` **is to provide a single interface for
 training and evaluating models on heterogeneous datasets. This pipeline is
 designed to be flexible and modular, allowing users to easily configure and
 run experiments with different datasets, featurizers, models, and hyperparameter
@@ -15,7 +15,7 @@ cached and easily retrieved, minimizing the need for the user to manually
 copy, move, rename and organize files anywhere on disk.
 
 To support this functionality, we use what we call **"processing plans"**. The
-name reflects the fact that they control the flow of :class:`~src.processing_pipeline.ProcessingPipeline`.
+name reflects the fact that they control the flow of :class:`~admet_xspec.processing_pipeline.ProcessingPipeline`.
 
 .. admonition:: Goals
    :class: tip
@@ -23,7 +23,7 @@ name reflects the fact that they control the flow of :class:`~src.processing_pip
    After reading this section, you should understand:
 
    #. What processing plans represent and how they connect to the
-      :class:`~src.processing_pipeline.ProcessingPipeline` class.
+      :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` class.
    #. What processing plans are available out of the box and when to use them.
    #. How to create your own processing plan for a custom workflow.
 
@@ -31,7 +31,7 @@ The nine steps of ProcessingPipeline
 ------------------------------------
 
 At a high level, a processing plan controls these nine steps in the
-execution of :class:`~src.processing_pipeline.ProcessingPipeline`. Each step is switched on or off by one
+execution of :class:`~admet_xspec.processing_pipeline.ProcessingPipeline`. Each step is switched on or off by one
 ``do_*`` flag:
 
 .. code-block:: text
@@ -46,7 +46,7 @@ execution of :class:`~src.processing_pipeline.ProcessingPipeline`. Each step is 
    # Step 8: Save the trained model to cache                 do_save_trained_model
    # Step 9: Refit on the entire train+test dataset          do_refit_final_model
 
-These steps are all present in the :meth:`~src.processing_pipeline.ProcessingPipeline.run`
+These steps are all present in the :meth:`~admet_xspec.processing_pipeline.ProcessingPipeline.run`
 method itself. They are placed between control-flow blocks to disable
 certain parts from running, depending on the chosen processing plan.
 If ``do_train_model`` is ``False``, steps 7-9 are skipped as well. The refit model of step 9 is only saved
@@ -76,7 +76,7 @@ a trained model. The contents of this file are as follows:
    ProcessingPipeline.do_save_trained_model = True
    ProcessingPipeline.do_refit_final_model = True
 
-According to this processing plan, the :class:`~src.processing_pipeline.ProcessingPipeline` will:
+According to this processing plan, the :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` will:
 
 #. Load your raw datasets and preprocess them.
 #. Load your train-test splits from cache, if they exist. If they do not exist,
@@ -102,7 +102,7 @@ are likely to be using rather often. It differs from ``train.gin`` in a single f
 
    ProcessingPipeline.do_optimize_hyperparams = True
 
-According to this processing plan, the :class:`~src.processing_pipeline.ProcessingPipeline` will:
+According to this processing plan, the :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` will:
 
 #. Load your raw datasets and preprocess them.
 #. Load your train-test splits from cache, if they exist. If they do not exist,
@@ -116,6 +116,8 @@ According to this processing plan, the :class:`~src.processing_pipeline.Processi
    the hyperparameters to ``hyperparams.yaml``.
 #. Estimate confidence intervals for the metrics with bootstrapping.
 #. Save the trained predictor as a ``.pkl`` file to cache.
+#. Fit the applicability domain of the split and calibrate it against the model just saved, since
+   ``do_fit_applicability_domain`` is set to ``True`` (see :ref:`applicability-domain`).
 #. Refit the model on the entire train+test dataset and save it to cache.
 
 Other processing plans
@@ -133,8 +135,8 @@ The other processing plans are similar to the ones above, but with different com
 
 #. ``fit_applicability_domain.gin`` neither loads data nor trains. It fits the applicability domain of an already
    trained model from the cached split and calibrates it against the cached ``model.pkl`` (see
-   :ref:`applicability-domain`). The optional ``do_fit_applicability_domain`` flag does the same at the end of
-   training in any plan.
+   :ref:`applicability-domain`). The ``do_fit_applicability_domain`` flag does the same at the end of training;
+   every ``train*`` plan sets it, so those configs must also configure a domain.
 
 #. ``train_load_hyperparams.gin`` loads hyperparameters that were previously optimized on the
    **test-origin dataset alone**, for the same predictor / featurizer combination, and uses them to train a model on

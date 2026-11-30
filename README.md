@@ -22,7 +22,7 @@ The repository is currently under active development.
 
 ## Documentation
 
-For usage and examples of ADMET-XSpec 1.1.0, see the
+For usage and examples of ADMET-XSpec 1.2.0, see the
 [ADMET-XSpec documentation](https://admet-xspec-docs.readthedocs.io/en/latest/index.html).
 
 ## Quick start
@@ -71,6 +71,33 @@ Models trained by `process.py` can be used to make predictions for new molecules
 uv run predict.py --cfg configs/examples/predict.gin
 ```
 See the [documentation](https://admet-xspec-docs.readthedocs.io/en/latest/inference.html) for details.
+
+### Inference from another project
+To use a trained model from a project with its own library versions, export it as a bundle and read it with
+[`mini-xspec`](mini-xspec/README.md), a small inference-only package that declares version ranges instead of pins:
+
+```bash
+# in this repository
+uv run python -m scripts.export_bundle --model-key <model_cache_key> --data-key <data_cache_key> \
+    --name logd --out bundles
+```
+
+```python
+# in the other project, after `pip install ./admet-xspec/mini-xspec`
+from mini_xspec import Predictor
+
+Predictor.from_bundle("bundles/logd").predict(["CCO", "CC(=O)Oc1ccccc1C(=O)O"])
+```
+
+A bundle carries the estimator, the feature pipeline, the applicability domain and a set of reference predictions
+that are re-checked on load, so a library version that changes the numbers fails loudly instead of silently.
+mini-xspec also ships the structural stability alerts, which need no bundle:
+
+```python
+from mini_xspec import BrenkChecker
+
+BrenkChecker(smiles_col="smiles", id_col="id").assess(frame)
+```
 
 ### Development
 Contributors should install the `pre-commit` hooks:

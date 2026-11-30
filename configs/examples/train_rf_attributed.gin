@@ -7,6 +7,7 @@ include 'configs/featurizers/krfp.gin'				        # KRFP (Klekota & Roth FP) fea
 include 'configs/sim_filters/tanimoto_5p_to_whole.gin'      # drop all augmenting set (rat) molecules
                                                             #   with Tanimoto similarity >= 0.95 to any human molecule
 include 'configs/predictors/regressors/rf_attributed.gin'	# RandomForest attributed regressor
+include 'configs/applicability_domains/tanimoto_knn.gin'    # applicability domain, fitted after training
 
 #------------------------[data]-------------------------#
 
@@ -27,3 +28,4 @@ ProcessingPipeline.splitter = %splitter
 ProcessingPipeline.featurizer = %featurizer
 ProcessingPipeline.sim_filter = %sim_filter
 ProcessingPipeline.predictor = %predictor
+ProcessingPipeline.applicability_domain = %applicability_domain

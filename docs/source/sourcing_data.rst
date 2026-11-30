@@ -40,7 +40,7 @@ the same ``task_setting`` are an error.
    After reading this section, you should understand:
 
    #. Where to place raw datasets downloaded from ChEMBL
-   #. How ``params.yaml`` defines how :class:`~src.processing_pipeline.ProcessingPipeline` will
+   #. How ``params.yaml`` defines how :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` will
       handle your dataset
    #. How to use regression datasets for binary classification
 
@@ -103,7 +103,7 @@ to refer to it in your experiment's ``.gin`` configs.
 
 **Line 2** states that the ``.csv`` accompanying this ``.yaml`` (the
 downloaded dataset) is data in its ``raw``, original form, in contrast
-to splits, which are output by the :class:`~src.processing_pipeline.ProcessingPipeline` when
+to splits, which are output by the :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` when
 integrating data and are always labelled as ``derived`` in their
 accompanying ``.yaml`` (yes, they get a ``friendly_name`` too, albeit
 theirs is less friendly in general).
@@ -119,7 +119,7 @@ and their ``Standard Relation`` column is used when converting continuous labels
 ``regression`` or ``binary_classification`` dataset. Since we offer the
 feature of running classification on datasets originally labelled as
 regression, we wanted to be able to use the same ``friendly_names``,
-with the :class:`~src.processing_pipeline.ProcessingPipeline` distinguishing between task
+with the :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` distinguishing between task
 settings for us. This field accomplishes that.
 
 **Lines 6–12** define the filter criteria. For a data point to remain in the set, it must have ``nM`` in

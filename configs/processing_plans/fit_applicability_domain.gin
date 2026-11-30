@@ -1,8 +1,3 @@
-# Fit the applicability domain of an already trained model and calibrate it.
-# Swap this plan into the experiment config the model was trained with, so that
-# the split and model cache keys match, and configure the domain, e.g.:
-#   include 'configs/applicability_domains/tanimoto_knn.gin'
-#   ProcessingPipeline.applicability_domain = %applicability_domain
 ProcessingPipeline.do_load_datasets = False
 ProcessingPipeline.do_load_train_test = False
 ProcessingPipeline.do_dump_train_test = False

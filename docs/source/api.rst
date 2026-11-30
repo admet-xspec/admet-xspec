@@ -4,34 +4,56 @@ API reference
 Pipelines
 ---------
 
-.. automodule:: src.processing_pipeline
+.. automodule:: admet_xspec.processing_pipeline
 
-.. automodule:: src.inference_pipeline
+.. automodule:: admet_xspec.inference_pipeline
 
 Data handling
 -------------
 
-.. automodule:: src.data.data_interface
+.. automodule:: admet_xspec.data.data_interface
 
-.. automodule:: src.data.split
+.. automodule:: admet_xspec.data.split
 
-.. automodule:: src.data.featurizer
+.. automodule:: admet_xspec.data.featurizer
 
-.. automodule:: src.data.sim_filter
+.. automodule:: admet_xspec.data.sim_filter
 
-.. automodule:: src.data.applicability_domain
+.. automodule:: admet_xspec.data.applicability_domain
 
 Predictors
 ----------
 
-.. automodule:: src.predictor.predictor_base
+.. automodule:: admet_xspec.predictor.predictor_base
 
-.. automodule:: src.predictor.scikit_base
+.. automodule:: admet_xspec.predictor.scikit_base
 
-.. automodule:: src.predictor.scikit_predictors
+.. automodule:: admet_xspec.predictor.scikit_predictors
+
+Model export
+------------
+
+See :doc:`bundles` for the bundle format and for ``mini_xspec``, the package that reads one.
+
+.. automodule:: admet_xspec.export
+
+Chemical stability
+------------------
+
+See :doc:`stability` for how these are used.
+
+.. automodule:: admet_xspec.stability.checker
+
+.. automodule:: admet_xspec.stability.scoring
+
+.. automodule:: admet_xspec.stability.catalog
+
+.. automodule:: admet_xspec.stability.config
+
+.. automodule:: admet_xspec.stability.io
 
 Utilities
 ---------
 
-.. automodule:: src.utils
+.. automodule:: admet_xspec.utils
    :members: get_clean_smiles

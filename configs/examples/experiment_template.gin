@@ -6,6 +6,7 @@ include 'configs/splitters/...'
 include 'configs/featurizers/...'
 include 'configs/sim_filters/...'
 include 'configs/predictors/...'
+include 'configs/applicability_domains/...'            # required by the `train*` processing plans
 
 #------------------------[data]-------------------------#
 
@@ -26,3 +27,4 @@ ProcessingPipeline.splitter = %splitter
 ProcessingPipeline.featurizer = %featurizer
 ProcessingPipeline.sim_filter = %sim_filter
 ProcessingPipeline.predictor = %predictor
+ProcessingPipeline.applicability_domain = %applicability_domain

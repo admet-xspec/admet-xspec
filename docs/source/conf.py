@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-# Make the `src` package importable for autodoc.
+# Make the `admet_xspec` package importable for autodoc.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 # -- Project information
@@ -12,8 +12,8 @@ project = 'ADMET-XSpec'
 copyright = '2026, Rybka, Masztalerz'
 author = 'H. Rybka & K. Masztalerz'
 
-release = '1.1.0'
-version = '1.1'
+release = '1.2.0'
+version = '1.2'
 
 # -- General configuration
 

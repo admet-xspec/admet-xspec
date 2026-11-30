@@ -1,0 +1,27 @@
+.idea
+*.pyc
+/models
+*/__pycache__
+__pycache__/
+/external/DeepChemStable
+*.log
+/data/splits
+/data/datasets/registry.txt
+/data/splits/registry.txt
+
+# Run artifacts: trained models, splits, fitted domains and predictions.
+/data/cache/
+
+# Exported mini-xspec bundles.
+/bundles/
+
+# Prepared datasets and their logs, rebuilt from the tracked raw data.
+/data/datasets/**/prepared_data.csv
+/data/datasets/**/preparation_log/
+
+.venv/
+*.egg-info/
+.pytest_cache/
+
+# Build artifacts from `pip install ./mini-xspec`.
+build/

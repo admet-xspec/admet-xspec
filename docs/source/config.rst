@@ -32,6 +32,7 @@ a single component of the pipeline.
    include 'configs/featurizers/...'
    include 'configs/sim_filters/...'
    include 'configs/predictors/...'
+   include 'configs/applicability_domains/...'            # required by the `train*` processing plans
 
    #------------------------[data]-------------------------#
 
@@ -52,6 +53,7 @@ a single component of the pipeline.
    ProcessingPipeline.featurizer = %featurizer
    ProcessingPipeline.sim_filter = %sim_filter
    ProcessingPipeline.predictor = %predictor
+   ProcessingPipeline.applicability_domain = %applicability_domain
 
 To fill in the template:
 
@@ -64,7 +66,11 @@ To fill in the template:
    - ``normalize.gin`` when you only need to prepare (clean, filter and label) the raw datasets.
 
    If you are unsure, consult the :doc:`features` section for a description of the available plans.
-2. Include gin files representing the chosen splitter type, featurizer, similarity filter and predictor.
+2. Include gin files representing the chosen splitter type, featurizer, similarity filter, predictor and
+   applicability domain. The ``train*`` plans set ``do_fit_applicability_domain = True``, so a domain has to be
+   configured or the pipeline refuses to start. To train without one, include
+   ``applicability_domains/none.gin`` **and** set ``ProcessingPipeline.do_fit_applicability_domain = False``
+   (see :ref:`applicability-domain`).
 3. Set the dataset list using the datasets' friendly names. The list of all friendly names identified in the
    ``data/datasets/`` directory can be found in the ``data/datasets/registry.txt`` text file.
    A friendly name usually appears there twice, because the same name is shared by the ``regression`` and the
@@ -106,11 +112,15 @@ experiment, are outlined below:
    │   └── train_optimize.gin               # Perform hyperparam optimization and train
    ├── featurizers
    │   ├── ecfp_count.gin                   # ECFP4 count variant
+   │   ├── ecfp_count_scaled.gin            # ECFP4 counts, standardized by the predictor
    │   ├── ecfp.gin                         # ECFP4
+   │   ├── ecfp_scaled.gin                  # ECFP4, standardized by the predictor
    │   ├── krfp.gin                         # Klekota-Roth fingerprint
    │   ├── maccs.gin                        # MACCS keys fingerprint
    │   ├── maplight.gin                     # MapLight: Morgan + Avalon counts, ErG, RDKit descriptors
+   │   ├── maplight_scaled.gin              # MapLight with the fingerprint block standardized too
    │   ├── minimol.gin                      # MiniMol pre-trained GNN embeddings (see external/minimol)
+   │   ├── minimol_scaled.gin               # MiniMol embeddings, standardized per dimension
    │   ├── property.gin                     # RDKit physicochemical descriptors
    │   ├── none.gin                         # No featurizer
    │   └── proprietary                      # Internal fingerprints of the similarity filters
@@ -161,12 +171,20 @@ and includes the matching file from ``optimization/``, which defines the search 
 (see :doc:`models`). The ``*_attributed.gin`` variants additionally set ``do_attributed_learning = True``.
 
 The available predictor configs are LightGBM (``lgbm``), multi-layer perceptron (``mlp``), random forest (``rf``) and
-support vector machine (``svm``). The MLP has some specifics described in :ref:`mlp-predictors`.
+support vector machine (``svm``). The MLP has some specifics described in :ref:`mlp-predictors`, and the ``_scaled``
+featurizer configs exist for it and the SVM: they standardize the feature blocks that are otherwise left raw.
 
 .. note::
 
-   The ``src/predictor`` package also contains XGBoost predictors (``XGBoostClassifier``, ``XGBoostRegressor``). They
-   are experimental and have no ready-made config files yet.
+   The ``admet_xspec/predictor`` package also contains XGBoost predictors (``XGBoostClassifier``, ``XGBoostRegressor``). They
+   are experimental and have no ready-made config files yet. Likewise,
+   :class:`~admet_xspec.data.featurizer.PropertyEcfpFeaturizer`, which concatenates the RDKit descriptors with an ECFP
+   block, has no ready-made config; configure it directly if you want it.
+
+.. note::
+
+   The stability triage tool (:doc:`stability`) is the one part of the project that is **not** gin-configured. It is
+   a standalone script taking command-line arguments and an optional YAML or JSON weighting file.
 
 Similarity filters
 ------------------

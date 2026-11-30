@@ -7,6 +7,7 @@ include 'configs/splitters/scaffold.gin'			        # scaffold split
 include 'configs/featurizers/ecfp.gin'				        # ECFP4 featurization
 include 'configs/sim_filters/none.gin'				        # no filter applied for augmenting datasets
 include 'configs/predictors/classifiers/lgbm.gin'		    # LightGBM model
+include 'configs/applicability_domains/tanimoto_knn.gin'    # applicability domain, fitted after training
 
 #------------------------[data]-------------------------#
 
@@ -28,3 +29,4 @@ ProcessingPipeline.splitter = %splitter
 ProcessingPipeline.featurizer = %featurizer
 ProcessingPipeline.sim_filter = %sim_filter
 ProcessingPipeline.predictor = %predictor
+ProcessingPipeline.applicability_domain = %applicability_domain

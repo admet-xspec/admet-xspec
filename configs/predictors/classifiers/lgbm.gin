@@ -8,6 +8,8 @@ LightGbmClassifier.params = {
     'num_leaves': 31,
     'min_child_samples': 20,
     'learning_rate': 0.05,
+    # Bagging every iteration; a no-op until `subsample` < 1.
+    'subsample_freq': 1,
 }
 
 # Include hyperparameter optimization config

@@ -2,7 +2,7 @@
 
 import gin
 import logging
-from src.inference_pipeline import InferencePipeline
+from admet_xspec.inference_pipeline import InferencePipeline
 import tempfile
 import argparse
 import pathlib
