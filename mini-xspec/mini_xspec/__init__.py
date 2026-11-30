@@ -27,7 +27,7 @@ from .scaling import Scaler
 from .stability import BrenkChecker
 from .standardize import standardize_many, standardize_smiles
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "BrenkChecker",
