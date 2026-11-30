@@ -1,4 +1,4 @@
-"""Command line entry point: `mini-xspec {info,verify,predict}`."""
+"""Command line entry point: `mini-xspec {info,verify,predict,alerts}`."""
 
 from __future__ import annotations
 
@@ -75,6 +75,71 @@ def _cmd_predict(args: argparse.Namespace) -> int:
     return 0
 
 
+def _read_frame(path: Path, smiles_column: Optional[str]) -> "pd.DataFrame":
+    """Read a table of molecules, or a plain one-per-line file, into a frame."""
+    if path.suffix.lower() in {".csv", ".tsv"}:
+        return pd.read_csv(path, sep="\t" if path.suffix.lower() == ".tsv" else ",")
+    column = smiles_column or "smiles"
+    return pd.DataFrame({column: _read_smiles(path, smiles_column)})
+
+
+def _resolve_smiles_column(frame: "pd.DataFrame", requested: Optional[str]) -> str:
+    """Return the SMILES column, guessing only when none was named."""
+    if requested is not None:
+        if requested not in frame.columns:
+            raise SystemExit(
+                f"No column `{requested}`. Columns: {list(frame.columns)}."
+            )
+        return requested
+    for candidate in ("smiles", "SMILES", "Smiles", "molecule"):
+        if candidate in frame.columns:
+            return candidate
+    raise SystemExit(
+        f"No SMILES column found. Columns: {list(frame.columns)}. "
+        "Name one with --smiles-column."
+    )
+
+
+def _cmd_alerts(args: argparse.Namespace) -> int:
+    from .stability import BrenkChecker
+
+    path = Path(args.input)
+    frame = _read_frame(path, args.smiles_column)
+    smiles_column = _resolve_smiles_column(frame, args.smiles_column)
+    checker = BrenkChecker(
+        smiles_col=smiles_column,
+        id_col=args.id_column,
+        remove_salt=not args.no_salt_removal,
+        config_path=args.config,
+        n_jobs=args.jobs,
+        quiet_rdkit=True,
+    )
+    result = checker.assess(frame)
+
+    if args.output:
+        # From the result in hand; `assess_to_csv` would assess again.
+        from .stability.io import write_metadata
+
+        out = Path(args.output)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        result.to_csv(out, index=False)
+        if not args.no_metadata:
+            write_metadata(checker, result, out)
+        print(f"Wrote {len(result)} rows to `{out}`.")
+    else:
+        result.to_csv(sys.stdout, index=False)
+
+    counts = result["tier"].value_counts().to_dict()
+    invalid = int((~result["valid"].fillna(False)).sum())
+    summary = "  ".join(
+        f"{tier}: {counts[tier]}"
+        for tier in ("clean", "watch", "labile", "avoid")
+        if tier in counts
+    )
+    print(f"{summary}  ({invalid} unparseable)", file=sys.stderr)
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="mini-xspec", description="Run ADMET-XSpec model bundles."
@@ -107,6 +172,27 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--verify", action="store_true", help="verify the bundle(s) before predicting"
     )
     predict.set_defaults(func=_cmd_predict)
+
+    alerts = sub.add_parser(
+        "alerts",
+        help="flag structural stability alerts (BRENK) for a file of SMILES",
+        description=(
+            "Match molecules against RDKit's BRENK catalog and score them on "
+            "three stability axes. Triage only: a clean result is not a "
+            "stability claim."
+        ),
+    )
+    alerts.add_argument("--input", "-i", required=True)
+    alerts.add_argument("--output", "-o")
+    alerts.add_argument("--smiles-column")
+    alerts.add_argument("--id-column", help="identifier column to copy through")
+    alerts.add_argument("--config", help="YAML/JSON severity overrides")
+    alerts.add_argument("--jobs", type=int, default=1, help="worker processes")
+    alerts.add_argument("--no-salt-removal", action="store_true")
+    alerts.add_argument(
+        "--no-metadata", action="store_true", help="skip the .meta.json sidecar"
+    )
+    alerts.set_defaults(func=_cmd_alerts)
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=args.log_level, format="%(levelname)s: %(message)s")

@@ -5,6 +5,10 @@ Takes a pandas DataFrame of SMILES, standardises each structure with your
 and writes a CSV where every one of the 105 BRENK criteria is a binary column
 alongside three per-axis stability scores.
 
+mini-xspec ships the same module as `mini_xspec.stability`, cleaning with
+`mini_xspec.standardize` instead. Keep the two in step — see
+[`mini-xspec/README.md`](../../mini-xspec/README.md).
+
 ## Install
 
 ```

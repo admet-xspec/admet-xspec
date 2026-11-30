@@ -18,9 +18,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+yaml = ["pyyaml>=6.0"]   # only for YAML severity overrides; JSON needs nothing
 lightgbm = ["lightgbm>=4.0"]
 xgboost = ["xgboost>=2.0"]
-all = ["lightgbm>=4.0", "xgboost>=2.0"]
+all = ["lightgbm>=4.0", "xgboost>=2.0", "pyyaml>=6.0"]
 
 [project.scripts]
 mini-xspec = "mini_xspec.cli:main"
@@ -30,7 +31,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["mini_xspec"]
+packages = ["mini_xspec", "mini_xspec.stability"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

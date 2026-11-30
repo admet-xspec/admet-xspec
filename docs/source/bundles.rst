@@ -207,11 +207,34 @@ Installing mini-xspec provides a ``mini-xspec`` command:
    mini-xspec verify  bundles/logd      # check it reproduces its reference predictions
    mini-xspec predict -b bundles/logd -i molecules.csv -o predictions.csv
    mini-xspec predict -b bundles/logd -b bundles/herg -i molecules.csv   # several at once
+   mini-xspec alerts  -i molecules.csv -o alerts.csv --id-column id      # stability alerts, no bundle
 
 ``verify`` takes ``--rtol`` (default ``1e-5``) and ``--atol`` (default ``1e-6``). ``predict`` takes ``--bundle``/``-b``
 (repeatable, required), ``--input``/``-i``, ``--output``/``-o`` (stdout if omitted), ``--smiles-column`` (auto-detected
 otherwise), ``--source``, ``--threads`` and ``--verify``. Input is read as comma-separated for ``.csv``,
-tab-separated for ``.tsv``, and one SMILES per line otherwise. A global ``--log-level`` precedes the subcommand.
+tab-separated for ``.tsv``, and one SMILES per line otherwise. ``alerts`` takes ``--input``/``-i``,
+``--output``/``-o`` (stdout if omitted), ``--smiles-column``, ``--id-column``, ``--config``, ``--jobs``,
+``--no-salt-removal`` and ``--no-metadata``; it needs no bundle. A global ``--log-level`` precedes the subcommand.
+
+.. _bundles-stability:
+
+Structural stability alerts
+---------------------------
+
+mini-xspec also ships :mod:`admet_xspec.stability` as ``mini_xspec.stability``, so the BRENK triage of :doc:`stability`
+runs beside predictions in a project that does not install this repository. It needs only RDKit and pandas — no bundle,
+no estimator — and cleans SMILES exactly as featurization does:
+
+.. code:: python
+
+   from mini_xspec import BrenkChecker
+
+   checker = BrenkChecker(smiles_col="smiles", id_col="id")
+   result = checker.assess(frame)
+   checker.assess_to_csv(frame, "alerts.csv")      # + alerts.csv.meta.json
+
+Columns, axes, aggregation, tiers and limitations are as documented in :doc:`stability` — in particular, a ``clean``
+result is not a stability claim. YAML severity overrides need the ``yaml`` extra; JSON ones need nothing.
 
 Applicability domains in bundles
 --------------------------------
@@ -313,9 +336,10 @@ naming the reason, rather than producing a bundle that predicts differently.
 Keeping the two in step
 -----------------------
 
-mini-xspec carries its own copy of the feature pipeline and the SMILES standardization rather than importing this
-package, which is what lets it stay dependency-light. The cost is that a featurizer, the standardization or the
-prediction path cannot be changed on one side alone: both implementations have to be changed together.
+mini-xspec carries its own copy of the feature pipeline, the SMILES standardization and the stability alerts rather
+than importing this package, which is what lets it stay dependency-light. The cost is that a featurizer, the
+standardization, the prediction path or the alert weights cannot be changed on one side alone: both implementations
+have to be changed together.
 
 Nothing checks that automatically — the repository has no cross-package parity suite — so the safeguard is the one each
 bundle carries. ``reference.csv`` holds the predictions this repository made at export time, and every load re-predicts

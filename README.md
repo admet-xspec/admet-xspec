@@ -91,6 +91,13 @@ Predictor.from_bundle("bundles/logd").predict(["CCO", "CC(=O)Oc1ccccc1C(=O)O"])
 
 A bundle carries the estimator, the feature pipeline, the applicability domain and a set of reference predictions
 that are re-checked on load, so a library version that changes the numbers fails loudly instead of silently.
+mini-xspec also ships the structural stability alerts, which need no bundle:
+
+```python
+from mini_xspec import BrenkChecker
+
+BrenkChecker(smiles_col="smiles", id_col="id").assess(frame)
+```
 
 ### Development
 Contributors should install the `pre-commit` hooks:

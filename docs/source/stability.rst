@@ -19,6 +19,12 @@ it meets produces a number, but not a number about the property you set out to m
 structural-alert catalog (105 alerts) and aggregates the hits into severity scores on three chemically-motivated axes.
 It is deliberately cheap: substructure matching only, no quantum chemistry, no kinetics.
 
+.. note::
+
+   The same triage ships inside **mini-xspec** as ``mini_xspec.stability``, so it can be run from a project that does
+   not install this repository — see :ref:`bundles-stability`. Everything on this page applies to it unchanged; only
+   the import path and the entry point differ.
+
 .. danger::
 
    **A clean result is not a stability claim.** BRENK is a lead-unsuitability and toxicophore filter, not a stability

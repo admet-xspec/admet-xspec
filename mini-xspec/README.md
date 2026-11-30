@@ -7,6 +7,7 @@ ADMET-XSpec pins `numpy==2.3.3`, `scikit-learn==1.7.2`, `pandas==2.3.3` and more
 training needs to be reproducible. Inference does not need those pins, and a project that
 only wants predictions should not have to adopt them. mini-xspec is the inference half on
 its own: no gin, no Optuna, no pipelines, no caches, and version *ranges* instead of pins.
+It also carries the structural stability alerts, which need no bundle at all.
 
 ```python
 from mini_xspec import Predictor
@@ -137,7 +138,62 @@ mini-xspec info    bundles/logd
 mini-xspec verify  bundles/logd
 mini-xspec predict -b bundles/logd -i molecules.csv -o predictions.csv
 mini-xspec predict -b bundles/logd -b bundles/herg -i molecules.csv   # several at once
+mini-xspec alerts  -i molecules.csv -o alerts.csv --id-column id      # no bundle needed
 ```
+
+## Structural stability alerts
+
+A prediction is about a property; it says nothing about whether the compound
+survives the assay. `mini_xspec.stability` is the BRENK triage from ADMET-XSpec,
+ported so it runs beside predictions without the training repository. No bundle,
+no estimator, nothing beyond RDKit and pandas, and SMILES are cleaned exactly as
+they are before featurization.
+
+```python
+import pandas as pd
+from mini_xspec import BrenkChecker
+
+frame = pd.read_csv("compounds.csv")            # has `smiles` and `id`
+checker = BrenkChecker(smiles_col="smiles", id_col="id")
+
+result = checker.assess(frame)                  # same index as frame, frame untouched
+checker.assess_to_csv(frame, "alerts.csv")      # + alerts.csv.meta.json
+```
+
+```
+             id clean_smiles  n_alerts  score_electrophile  score_redox_thermal  score_total   tier       alerts
+        ethanol          CCO         0                 0.0                  0.0          0.0  clean
+acetyl_chloride     CC(=O)Cl         1                 3.0                  0.0          3.5  avoid  acid_halide
+       catechol   Oc1ccccc1O         1                 0.0                  3.0          3.0  avoid     catechol
+```
+
+Each of the 105 BRENK criteria gets a `brenk_*` column, every run emits every
+column, and `checker.output_columns` gives the schema before any data is read, so
+batches concatenate. Hits are scored on three axes — `electrophile`, `hydrolytic`,
+`redox_thermal` — weighted for assay conditions: buffer at pH 7.4 and 37 °C,
+glutathione, serum hydrolases, DMSO freeze-thaw. The score is the worst hit plus
+0.5 per extra hit, capped at 4; `tier` bins the total into `clean` / `watch` /
+`labile` / `avoid`. Pass `config_path=` a JSON file, or YAML with the `yaml`
+extra, to re-weight any alert.
+
+**A clean result is not a stability claim.** BRENK is a lead-unsuitability and
+toxicophore filter: alkyl esters, beta-lactams, sulfonyl fluorides and vinyl
+sulfones all pass it untouched. A non-zero score is a reason to look closer; a
+zero is not evidence a compound is fine.
+
+Rows the cleaner rejects come back with `valid=False` and `pd.NA` in every alert,
+score and summary column, so a `0` always means "examined and not matched". NA
+reads back from CSV as `float64`, so restore dtypes from the sidecar:
+
+```python
+from mini_xspec.stability import read_results
+frame = read_results("alerts.csv")
+```
+
+The sidecar also records the RDKit version, the catalog size, a fingerprint of its
+contents and the config used — the fingerprint being the only way to notice later
+that an RDKit upgrade changed the schema. The ADMET-XSpec documentation covers the
+weights and their limitations in full.
 
 ## Things worth knowing
 
@@ -233,6 +289,10 @@ package is on the path there:
 ```bash
 cd .. && pytest
 ```
+
+`mini_xspec.stability` is a copy of `admet_xspec.stability` with its cleaner rewired to
+`mini_xspec.standardize`; change the two together, or the same molecule gets different
+alerts on either side.
 
 These cover mini-xspec on its own. Nothing checks it against the training pipeline
 automatically, so after changing a featurizer or the standardization on either side,
