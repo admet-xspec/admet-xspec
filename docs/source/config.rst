@@ -112,11 +112,15 @@ experiment, are outlined below:
    │   └── train_optimize.gin               # Perform hyperparam optimization and train
    ├── featurizers
    │   ├── ecfp_count.gin                   # ECFP4 count variant
+   │   ├── ecfp_count_scaled.gin            # ECFP4 counts, standardized by the predictor
    │   ├── ecfp.gin                         # ECFP4
+   │   ├── ecfp_scaled.gin                  # ECFP4, standardized by the predictor
    │   ├── krfp.gin                         # Klekota-Roth fingerprint
    │   ├── maccs.gin                        # MACCS keys fingerprint
    │   ├── maplight.gin                     # MapLight: Morgan + Avalon counts, ErG, RDKit descriptors
+   │   ├── maplight_scaled.gin              # MapLight with the fingerprint block standardized too
    │   ├── minimol.gin                      # MiniMol pre-trained GNN embeddings (see external/minimol)
+   │   ├── minimol_scaled.gin               # MiniMol embeddings, standardized per dimension
    │   ├── property.gin                     # RDKit physicochemical descriptors
    │   ├── none.gin                         # No featurizer
    │   └── proprietary                      # Internal fingerprints of the similarity filters
@@ -167,7 +171,8 @@ and includes the matching file from ``optimization/``, which defines the search 
 (see :doc:`models`). The ``*_attributed.gin`` variants additionally set ``do_attributed_learning = True``.
 
 The available predictor configs are LightGBM (``lgbm``), multi-layer perceptron (``mlp``), random forest (``rf``) and
-support vector machine (``svm``). The MLP has some specifics described in :ref:`mlp-predictors`.
+support vector machine (``svm``). The MLP has some specifics described in :ref:`mlp-predictors`, and the ``_scaled``
+featurizer configs exist for it and the SVM: they standardize the feature blocks that are otherwise left raw.
 
 .. note::
 

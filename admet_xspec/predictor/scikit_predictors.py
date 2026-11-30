@@ -389,3 +389,4 @@ class MlpClassifier(_ScikitMlpBase, BinaryClassifierBase):
     @property
     def name(self) -> str:
         return "MLP_clf"
+

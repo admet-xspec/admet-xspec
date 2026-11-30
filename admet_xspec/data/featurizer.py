@@ -22,6 +22,9 @@ from rdkit.Chem.rdFingerprintGenerator import GetMorganGenerator
 from sklearn.base import BaseEstimator, TransformerMixin, clone
 from sklearn.preprocessing import StandardScaler
 
+# Lets configs write `@sklearn.StandardScaler()`.
+gin.external_configurable(StandardScaler, module="sklearn")
+
 _DEFAULT_CACHE_DIR = pathlib.Path(tempfile.gettempdir()) / "admet_fp_cache"
 
 
@@ -166,13 +169,25 @@ class FeaturizerBase(abc.ABC):
 
 @gin.configurable
 class EcfpFeaturizer(FeaturizerBase):
-    """Extended Connectivity Fingerprint (Morgan/ECFP) featurizer."""
+    """Extended Connectivity Fingerprint (Morgan/ECFP) featurizer.
 
-    def __init__(self, radius: int = 2, n_bits: int = 2048, count: bool = False):
+    Bits are raw unless a `scaler` is given, which suits trees and kernel
+    methods; gradient-trained models want one. The scaler is not part of the
+    cache key, so scaled and unscaled runs share one feature cache.
+    """
+
+    def __init__(
+        self, radius: int = 2, n_bits: int = 2048, count: bool = False, scaler=None
+    ):
         self.radius = radius
         self.n_bits = n_bits
         self.count = count
+        # Unfitted template, cloned for every fit.
+        self.scaler = scaler
         self.generator = GetMorganGenerator(radius=radius, fpSize=n_bits)
+
+    def make_scaler(self) -> TransformerMixin | None:
+        return clone(self.scaler) if self.scaler is not None else None
 
     def _compute_features(self, smiles_list: List[str]) -> np.ndarray:
         """Generate ECFP fingerprints for given SMILES."""
@@ -220,6 +235,32 @@ class _TailScaler(TransformerMixin, BaseEstimator):
     def transform(self, X):
         return np.hstack(
             [X[:, : self.start], self.scaler_.transform(X[:, self.start :])]
+        )
+
+
+class _BlockScaler(TransformerMixin, BaseEstimator):
+    """Scale the columns before `start` and those from `start` on separately.
+
+    Unlike feature blocks — fingerprint counts and descriptors, say — are
+    standardized each on its own statistics.
+    """
+
+    def __init__(self, head_scaler, tail_scaler, start: int):
+        self.head_scaler = head_scaler
+        self.tail_scaler = tail_scaler
+        self.start = start
+
+    def fit(self, X, y=None):
+        self.head_scaler_ = clone(self.head_scaler).fit(X[:, : self.start])
+        self.tail_scaler_ = clone(self.tail_scaler).fit(X[:, self.start :])
+        return self
+
+    def transform(self, X):
+        return np.hstack(
+            [
+                self.head_scaler_.transform(X[:, : self.start]),
+                self.tail_scaler_.transform(X[:, self.start :]),
+            ]
         )
 
 
@@ -536,7 +577,11 @@ class MapLightFeaturizer(FeaturizerBase):
     """MapLight features: Morgan counts, Avalon counts, ErG and 200 RDKit descriptors.
 
     Columns are in that order, 2563 with the defaults. Values are raw, so they are
-    disk-cached; `make_scaler` standardizes only the trailing descriptors.
+    disk-cached; `make_scaler` standardizes the trailing descriptors, and the
+    leading fingerprint block too if a `fingerprint_scaler` is given. Left raw,
+    those sparse counts dominate a net's first layer. Neither scaler is part of
+    the cache key.
+
     Paper: https://arxiv.org/abs/2310.00174
     Reference: https://github.com/maplightrx/MapLight-TDC/blob/main/maplight.py
     """
@@ -547,12 +592,14 @@ class MapLightFeaturizer(FeaturizerBase):
         morgan_n_bits: int = 1024,
         avalon_n_bits: int = 1024,
         scaler=None,
+        fingerprint_scaler=None,
     ):
         self.morgan_radius = morgan_radius
         self.morgan_n_bits = morgan_n_bits
         self.avalon_n_bits = avalon_n_bits
-        # Unfitted template, cloned for every fit.
+        # Unfitted templates, cloned for every fit.
         self.scaler = scaler if scaler is not None else StandardScaler()
+        self.fingerprint_scaler = fingerprint_scaler
 
     @property
     def n_fingerprint_features(self) -> int:
@@ -560,8 +607,13 @@ class MapLightFeaturizer(FeaturizerBase):
         return self.morgan_n_bits + self.avalon_n_bits + _ERG_SIZE
 
     def make_scaler(self) -> TransformerMixin:
-        """Scale only the descriptors, which follow the fingerprint columns."""
-        return _TailScaler(clone(self.scaler), start=self.n_fingerprint_features)
+        """Scale the descriptors, and the fingerprint block if configured."""
+        start = self.n_fingerprint_features
+        if self.fingerprint_scaler is None:
+            return _TailScaler(clone(self.scaler), start=start)
+        return _BlockScaler(
+            clone(self.fingerprint_scaler), clone(self.scaler), start=start
+        )
 
     def _compute_features(self, smiles_list: List[str]) -> np.ndarray:
         """Generate MapLight features, raising if any SMILES fails to parse."""
@@ -624,10 +676,18 @@ class MinimolFeaturizer(FeaturizerBase):
     Paper: https://arxiv.org/abs/2406.14986
     """
 
-    def __init__(self, env_dir: str = "external/minimol", batch_size: int = 1000):
+    def __init__(
+        self, env_dir: str = "external/minimol", batch_size: int = 1000, scaler=None
+    ):
         # Kept as given and resolved per call, so pickled predictors stay portable.
         self.env_dir = env_dir
         self.batch_size = batch_size
+        # Unfitted template, cloned for every fit.
+        self.scaler = scaler
+
+    def make_scaler(self) -> TransformerMixin | None:
+        """Scale the embedding dimensions, if a scaler was configured."""
+        return clone(self.scaler) if self.scaler is not None else None
 
     def _compute_features(self, smiles_list: List[str]) -> np.ndarray:
         """Embed SMILES with the MiniMol worker, raising if any molecule fails."""

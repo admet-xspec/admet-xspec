@@ -226,13 +226,19 @@ the search space describes the architecture with scalar hyperparameters instead,
 
    ProcessingPipeline.params_distribution = {
        'n_hidden_layers': ('int', 1, 3),
-       'hidden_layer_width': ('int_log', 64, 1024),
-       'layer_shape': ('categorical', ['constant', 'funnel', 'free']),
+       'hidden_layer_width': ('int_log', 128, 1024),
+       'layer_shape': ('categorical', ['constant', 'funnel']),
        'alpha': ('float_log', 1e-6, 1e-1),
        'learning_rate_init': ('float_log', 1e-4, 1e-2),
        'batch_size': ('categorical', [32, 64, 128, 256]),
-       'activation': ('categorical', ['relu', 'tanh'])
+       'activation': ('categorical', ['relu', 'tanh']),
+       'early_stopping': ('categorical', [True, False]),
+       'n_iter_no_change': ('categorical', [10, 25, 50])
        }
+
+The shipped space tunes the stopping criterion rather than fixing it, so a small dataset can train on the whole fold
+instead of giving up 10% of it to a noisy validation split. The ``free`` shape and widths outside 128-1024 are
+available but left out, having cost trials without winning any.
 
 ``n_hidden_layers`` is the number of hidden layers and ``hidden_layer_width`` the width of the first one.
 ``layer_shape`` sets the widths of the following layers:
@@ -253,11 +259,18 @@ with ``hidden_layer_sizes``. ``layer_shape`` defaults to ``constant``, and the `
 ``hidden_layer_width_2`` to ``hidden_layer_width_<n_hidden_layers>``. In ``hyperparams.yaml``, the architecture is
 always saved as a ``hidden_layer_sizes`` list, so ``train_load_hyperparams.gin`` can reuse it.
 
-**Featurizers.** The MLP does not scale its input features itself. Descriptors (``property.gin`` and the descriptor
-block of ``maplight.gin``) are standardized by the predictor, with a scaler fitted on its training data, and bit
-fingerprints (``ecfp.gin``, ``maccs.gin``, ``krfp.gin``) are binary. ``ecfp_count.gin`` features and the count
-fingerprints of ``maplight.gin`` are unscaled counts, which can slow down or destabilize training. ``minimol.gin``
-embeddings are unscaled too, but within a narrow range (roughly 0 to 8).
+**Featurizers.** The MLP does not scale its input features itself; the featurizer decides what the predictor
+standardizes. Descriptors (``property.gin`` and the descriptor block of ``maplight.gin``) are standardized by default,
+with a scaler fitted on the training data and refitted in every cross-validation fold, and bit fingerprints
+(``ecfp.gin``, ``maccs.gin``, ``krfp.gin``) are binary. The count fingerprints of ``ecfp_count.gin`` and
+``maplight.gin`` are left raw by default, which can slow down or destabilize training; ``minimol.gin`` embeddings are
+raw too, but within a narrow range (roughly 0 to 8).
+
+For gradient-trained models, use the ``_scaled`` configs — ``ecfp_scaled.gin``, ``ecfp_count_scaled.gin``,
+``minimol_scaled.gin`` and ``maplight_scaled.gin`` — which standardize the rest of the matrix as well, the
+Morgan/Avalon/ErG block on its own statistics. They set ``EcfpFeaturizer.scaler``, ``MinimolFeaturizer.scaler`` and
+``MapLightFeaturizer.fingerprint_scaler``, and any scikit-learn transformer works. No scaler enters the cache key, so
+a scaled and an unscaled run share one feature cache.
 
 **Convergence warnings.** scikit-learn emits a ``ConvergenceWarning`` when training reaches ``max_iter`` before
 converging. These warnings are not suppressed, and during hyperparameter optimization they can be expected for some
@@ -321,10 +334,12 @@ larger fixed list: every descriptor RDKit 2025.03 provides (217 of them), pinned
    ignored until the list is updated, which also means retraining the models that use it. A descriptor RDKit
    *removes* raises on import instead, because that model could no longer reproduce its training features.
 
-**Scaling.** Features are cached on disk unscaled. The predictor standardizes only the 200 descriptors, with a scaler
-fitted on its training data (and refitted in every cross-validation fold), and passes the fingerprint blocks through
-unchanged. This does not matter for tree models, but it does for the MLP and SVM (see :ref:`mlp-predictors`). The
-original MapLight trains CatBoost on unscaled features.
+**Scaling.** Features are cached on disk unscaled. By default the predictor standardizes only the 200 descriptors,
+with a scaler fitted on its training data (and refitted in every cross-validation fold), and passes the fingerprint
+blocks through unchanged. This does not matter for tree models, but it does for the MLP and SVM
+(see :ref:`mlp-predictors`), which should use ``maplight_scaled.gin``: it sets ``fingerprint_scaler``, giving the
+Morgan/Avalon/ErG block its own scaler fitted on its own statistics. The original MapLight trains CatBoost on
+unscaled features.
 
 **Invalid molecules.** SMILES that RDKit cannot parse raise an error naming them, instead of being featurized as
 zeros. Descriptors that fail or overflow ``float32`` (e.g. ``Ipc`` of very large molecules) are replaced with zeros,
@@ -371,8 +386,9 @@ main project's ``PYTHONPATH`` and ``VIRTUAL_ENV`` cannot leak into it. If the su
 with its stderr attached; if it returns NaN rows for some molecules, it raises naming them. Nothing is silently
 embedded as zeros.
 
-**Scaling.** The embeddings are unscaled, but they already sit in a narrow range (roughly 0 to 8), so they work with
-the MLP and SVM without the problems the raw count fingerprints cause (see :ref:`mlp-predictors`).
+**Scaling.** The embeddings are unscaled by default, but they already sit in a narrow range (roughly 0 to 8), so they
+work with the MLP and SVM without the problems the raw count fingerprints cause (see :ref:`mlp-predictors`).
+``minimol_scaled.gin`` standardizes them per dimension for gradient-trained models.
 
 .. _applicability-domain:
 
