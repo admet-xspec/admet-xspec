@@ -1,0 +1,8 @@
+# Binary ECFP, standardized by the predictor (for gradient-trained models).
+EcfpFeaturizer.radius = 2
+EcfpFeaturizer.n_bits = 2048
+EcfpFeaturizer.count = False
+EcfpFeaturizer.scaler = @sklearn.StandardScaler()
+
+featurizer/gin.singleton.constructor = @EcfpFeaturizer
+featurizer = @featurizer/gin.singleton()

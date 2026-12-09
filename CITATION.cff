@@ -1,0 +1,56 @@
+cff-version: 1.2.0
+message: >-
+  If you use ADMET-XSpec in your research, please cite the article below.
+title: ADMET-XSpec
+abstract: >-
+  A tool for systematic cross-species data integration in ADMET prediction,
+  supporting data preprocessing, feature engineering, model training and
+  evaluation for models trained on human data augmented with non-human data.
+type: software
+version: 1.0.0
+date-released: '2026-12-09'
+license: MIT
+repository-code: 'https://github.com/admet-xspec/admet-xspec'
+url: 'https://admet-xspec-docs.readthedocs.io/en/latest/index.html'
+keywords:
+  - ADMET
+  - cheminformatics
+  - machine learning
+  - cross-species
+  - drug discovery
+  - toxicology
+authors:
+  - given-names: Hubert
+    family-names: Rybka
+    orcid: 'https://orcid.org/0009-0007-1461-1346'
+  - given-names: Konrad
+    family-names: Masztalerz
+  - given-names: Sabina
+    family-names: Podlewska
+    orcid: 'https://orcid.org/0000-0002-2891-5603'
+preferred-citation:
+  type: article
+  title: >-
+    ADMET-XSpec: A Tool for Systematic Cross-Species Data Integration in ADMET
+    Prediction
+  authors:
+    - given-names: Hubert
+      family-names: Rybka
+      orcid: 'https://orcid.org/0009-0007-1461-1346'
+    - given-names: Konrad
+      family-names: Masztalerz
+    - given-names: Sabina
+      family-names: Podlewska
+      orcid: 'https://orcid.org/0000-0002-2891-5603'
+  journal: Chemical Research in Toxicology
+  publisher:
+    name: American Chemical Society
+  year: 2026
+  month: 8
+  volume: 39
+  issue: 8
+  start: 1518
+  end: 1531
+  issn: 1520-5010
+  doi: 10.1021/acs.chemrestox.5c00562
+  url: 'https://doi.org/10.1021/acs.chemrestox.5c00562'

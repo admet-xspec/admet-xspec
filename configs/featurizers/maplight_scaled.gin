@@ -1,0 +1,10 @@
+# MapLight with the fingerprint block standardized too, on its own
+# statistics. For gradient-trained models; trees and kernel methods want
+# `maplight.gin`, which leaves that block raw.
+MapLightFeaturizer.morgan_radius = 2
+MapLightFeaturizer.morgan_n_bits = 1024
+MapLightFeaturizer.avalon_n_bits = 1024
+MapLightFeaturizer.fingerprint_scaler = @sklearn.StandardScaler()
+
+featurizer/gin.singleton.constructor = @MapLightFeaturizer
+featurizer = @featurizer/gin.singleton()

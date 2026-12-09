@@ -1,0 +1,23 @@
+predictor/gin.singleton.constructor = @MlpRegressor
+predictor = @predictor/gin.singleton()
+
+MlpRegressor.params = {
+    'hidden_layer_sizes': [512, 256],
+    'activation': 'relu',
+    'alpha': 0.001,
+    'learning_rate_init': 0.001,
+    'batch_size': 64,
+    }
+
+# Defaults only: 'early_stopping' and 'n_iter_no_change' are tuned.
+# With early stopping, training stops on a held-out R² and keeps the
+# best epoch; without it, on the training loss, keeping the last.
+MlpRegressor.early_stopping = True
+MlpRegressor.validation_fraction = 0.1
+MlpRegressor.n_iter_no_change = 10
+MlpRegressor.tol = 1e-4
+MlpRegressor.max_iter = 1000
+
+MlpRegressor.do_attributed_learning = True
+
+include 'configs/predictors/regressors/optimization/mlp_hyperparams.gin'

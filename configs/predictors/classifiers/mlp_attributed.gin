@@ -1,0 +1,23 @@
+predictor/gin.singleton.constructor = @MlpClassifier
+predictor = @predictor/gin.singleton()
+
+MlpClassifier.params = {
+    'hidden_layer_sizes': [512, 256],
+    'activation': 'relu',
+    'alpha': 0.001,
+    'learning_rate_init': 0.001,
+    'batch_size': 64,
+    }
+
+# Defaults only: 'early_stopping' and 'n_iter_no_change' are tuned.
+# With early stopping, training stops on a held-out accuracy and keeps the
+# best epoch; without it, on the training loss, keeping the last.
+MlpClassifier.early_stopping = True
+MlpClassifier.validation_fraction = 0.1
+MlpClassifier.n_iter_no_change = 10
+MlpClassifier.tol = 1e-4
+MlpClassifier.max_iter = 1000
+
+MlpClassifier.do_attributed_learning = True
+
+include 'configs/predictors/classifiers/optimization/mlp_hyperparams.gin'
