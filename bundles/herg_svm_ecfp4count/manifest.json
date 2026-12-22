@@ -1,0 +1,102 @@
+{
+  "applicability_domain": {
+    "chunk_size": 2048,
+    "featurizer": {
+      "count": false,
+      "kind": "ecfp",
+      "n_bits": 2048,
+      "radius": 2
+    },
+    "k": 5,
+    "kind": "tanimoto_knn",
+    "n_bits": 2048,
+    "n_reference_molecules": 9506,
+    "support_grid_size": 1001,
+    "threshold": 0.32791754603385925,
+    "threshold_percentile": 5.0
+  },
+  "attributed": false,
+  "class_threshold": 0.5,
+  "endpoint_ohe_map": null,
+  "environment": {
+    "admet_xspec": "1.2.0",
+    "joblib": "1.6.0",
+    "lightgbm": "4.6.0",
+    "numpy": "2.3.3",
+    "python": "3.11.8",
+    "rdkit": "2025.03.6",
+    "scikit-learn": "1.7.2",
+    "scipy": "1.16.2",
+    "xgboost": "3.0.5"
+  },
+  "estimator_class": "sklearn.svm._classes.SVR",
+  "featurizer": {
+    "count": true,
+    "kind": "ecfp",
+    "n_bits": 2048,
+    "radius": 2
+  },
+  "metrics": {
+    "metrics": {
+      "mae": 0.5336235100986899,
+      "mse": 0.582973666679558,
+      "r2": 0.5062587126419615,
+      "rmse": 0.7635271224256267,
+      "spearman": 0.721576228067214
+    },
+    "percentile_95_ci": {
+      "mae": [
+        0.5105484493851514,
+        0.5558146286248216
+      ],
+      "mse": [
+        0.5257564843584938,
+        0.6449899461783559
+      ],
+      "r2": [
+        0.4678305147873837,
+        0.5412370278167468
+      ],
+      "rmse": [
+        0.7250906714543859,
+        0.8031126482380909
+      ],
+      "spearman": [
+        0.6987467811012755,
+        0.7429339827424444
+      ]
+    }
+  },
+  "n_features_in": 2048,
+  "name": "herg_svm_ecfp4count",
+  "provenance": {
+    "data_cache_key": "scaffold_7764c_nofilter_469c1",
+    "exported_at": "2026-12-22T09:54:07+00:00",
+    "featurizer": "ecfp_featurizer",
+    "model_cache_key": "hERG_IC50_SVM_reg_ecfp_featurizer_4efda",
+    "predictor": "SVM_reg",
+    "refit": true,
+    "source_model_file": "model_final_refit.pkl"
+  },
+  "scaler": null,
+  "schema_version": 1,
+  "task": "hERG_IC50",
+  "task_setting": "regression",
+  "thread_param": null,
+  "training": {
+    "Datasets": [
+      "hERG_IC50"
+    ],
+    "Featurizer": "ecfp_featurizer",
+    "Optimized Hyperparameters": true,
+    "Predictor": "SVM_reg",
+    "Similarity Filter": "None",
+    "Splitter": "scaffold",
+    "Task Setting": "regression",
+    "Test Origin Dataset": "hERG_IC50",
+    "Training set size": 9368,
+    "Training set sources": {
+      "hERG_IC50": 9368
+    }
+  }
+}
