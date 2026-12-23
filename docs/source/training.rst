@@ -1,58 +1,20 @@
-========================================
 Training and hyperparameter optimization
 ========================================
 
 A training run is one execution of :class:`~admet_xspec.processing_pipeline.ProcessingPipeline`, described by a single
 gin file (:doc:`config`) and driven by a processing plan (:doc:`processing_plans`). This chapter covers what happens
-between a prepared dataset and a saved model. The components it uses — splitters, featurizers, predictors — are
-described in :doc:`featurizers`, and the applicability domain fitted at the end of a run in
-:doc:`applicability_domain`.
+between a prepared dataset and a saved model. The components it uses are described in :doc:`components` and
+:doc:`applicability_domain`; where the results land, and how their directories are named, in :doc:`cache`.
 
-Splitting and augmenting the human data
----------------------------------------
+Augmenting the train set
+------------------------
 
 As the aim of ADMET-XSpec is exploring the usability of non-human ADMET data in the human drug development
 process, **the test sets that the ML models are evaluated on are typically human-only data.** The train-test
-split is therefore performed on the test-origin (human) dataset only. If any augmenting datasets (e.g. rat, mouse) are
-to be included, only the human train set is augmented by concatenation with the new data. Every row keeps the friendly
-name of its dataset in the ``source`` column.
-
-The split is performed by :class:`~admet_xspec.data.split.DataSplitterBase`:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 30 70
-
-   * - Config
-     - Splitter
-   * - ``configs/splitters/random.gin``
-     - :class:`~admet_xspec.data.split.RandomSplitter` — a random split. ``stratify = True`` keeps the class ratio of
-       a classification dataset in both parts.
-   * - ``configs/splitters/scaffold.gin``
-     - :class:`~admet_xspec.data.split.ScaffoldSplitter` — a split on Bemis-Murcko scaffolds, so no scaffold appears
-       in both parts. The harder, more realistic setting, and the one the examples use.
-
-Both default to ``test_size = 0.2`` and ``random_state = 42``. Both parameters enter the splitter's cache key, so
-changing either produces a new split directory rather than overwriting the old one.
-
-.. _similarity-filters:
-
-Filtering the augmenting data by Tanimoto distance
---------------------------------------------------
-
-A similarity filter removes augmenting (e.g. rat or mouse) molecules that are too similar to the human data, so that
-the label noise of near-duplicates does not hurt performance on the human test set. The test set and the human train
-rows are never filtered.
-
-A molecule is kept only if its minimum Tanimoto distance to the reference set is **greater than**
-``TanimotoFilter.min_distance_to_test_post_filtering``. The reference set is chosen with ``TanimotoFilter.against``:
-
-- ``'test'`` (``*_to_test.gin``) -- the test set only;
-- ``'test_origin'`` (``*_to_whole.gin``) -- the whole test-origin dataset (its train and test parts).
-
-The ``5p``, ``10p``, ... in the names of the files in ``configs/sim_filters/`` stand for the minimum distance in
-percent, so ``tanimoto_5p_to_whole.gin`` drops every augmenting molecule with a Tanimoto similarity of 0.95 or more to
-any human molecule. Distances are always computed on ECFP4 bit fingerprints, regardless of the model's featurizer.
+split is therefore performed on the test-origin (human) dataset only (:ref:`splitters`). If any augmenting datasets
+(e.g. rat, mouse) are to be included, only the human train set is augmented by concatenation with the new data.
+Every row keeps the friendly name of its dataset in the ``source`` column, which is what makes
+:ref:`similarity filtering <similarity-filters>` and :ref:`attributed-learning` possible.
 
 .. _attributed-learning:
 
@@ -68,6 +30,7 @@ as a one-hot vector :math:`\mathbf{e}_{a} \in \{0,1\}^m`, and the model is train
 :math:`\hat{\mathbf{x}} = [\mathbf{x}, \mathbf{e}_{a}] \in \mathbb{R}^{d+m}`.
 
 To enable it, use one of the ``*_attributed.gin`` predictor configs, which set ``do_attributed_learning = True``.
+Attributed models need a ``source`` column at inference time as well (:doc:`inference`).
 
 Hyperparameter optimization
 ---------------------------
@@ -121,6 +84,33 @@ Sampled values override the predictor's ``params``; the ones not searched keep t
 ``target_metric`` the metric to optimize, maximized or minimized as appropriate. Supported metrics are the evaluation
 metrics of the task, listed under `Metrics`_.
 
+Shipped search spaces
+~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 16 16 68
+
+   * - Predictor
+     - Trials
+     - Searched
+   * - ``rf``
+     - 250
+     - ``n_estimators``, ``max_depth``, ``min_samples_split``, ``min_samples_leaf``, ``max_features``; the classifier
+       also searches ``criterion``.
+   * - ``lgbm``
+     - 1000
+     - ``n_estimators``, ``learning_rate``, ``num_leaves``, ``min_child_samples``, ``colsample_bytree``,
+       ``subsample``, ``reg_lambda``, ``reg_alpha``. ``max_depth`` stays at ``-1`` and ``num_leaves`` controls tree
+       size, as LightGBM recommends: searching both would let a shallow depth cap the leaves.
+   * - ``svm``
+     - 250
+     - ``C``, ``gamma``, ``kernel`` (``rbf`` only).
+   * - ``mlp``
+     - 1000
+     - The architecture (see :ref:`mlp-predictors`), plus ``alpha``, ``learning_rate_init``, ``batch_size``, ``activation``,
+       ``early_stopping`` and ``n_iter_no_change``.
+
 What the folds are drawn from
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -129,14 +119,15 @@ augmentation and filtering.** Non-human rows therefore sit in the validation fol
 the hyperparameters that win are the ones that fit the mixed-species data best — not necessarily the ones that
 predict human data best. The test set takes no part in the search.
 
-To select hyperparameters on human data alone, use ``train_load_hyperparams.gin`` (see :doc:`processing_plans`).
+To select hyperparameters on human data alone, use ``train_load_hyperparams.gin`` (see
+:ref:`reusing-optimized-hyperparams`).
 
 Folds are shuffled with the predictor's ``random_state`` (42). For classification they are stratified: on the
 ``(source, class)`` pair where every such group has at least ``n_optim_cv_folds`` members, and on the class alone
 otherwise, which is logged as a warning. A fold missing the minority class would make ROC-AUC and PR-AUC undefined, so
 too few samples of either class raises rather than producing a silent ``nan``.
 
-Scalers are refitted inside every fold, on that fold's training part only (see :doc:`featurizers`).
+Scalers are refitted inside every fold, on that fold's training part only (see :ref:`feature-scaling`).
 
 Metrics
 -------
@@ -215,6 +206,9 @@ Models are written to ``data/cache/models``. A successful run of
        └── training_log
            └── console.log
 
+The two directory names are the model's **cache keys**; :doc:`cache` explains how they are composed and how to use
+them to select a model for inference.
+
 .. list-table::
    :header-rows: 1
    :widths: 38 62
@@ -246,27 +240,3 @@ Models are written to ``data/cache/models``. A successful run of
 
 Both pickles carry their featurizer and their fitted scaler, so inference needs no featurizer config
 (see :doc:`inference`).
-
-Directory naming convention
----------------------------
-
-The model directory name (``AChE_human_pIC50_LightGBM_clf_ecfp_featurizer_4b52a``) is composed of:
-
-- the test-origin dataset's friendly name: ``AChE_human_pIC50``;
-- the model name: ``LightGBM_clf`` (a classifier, in this case);
-- the featurizer name: ``ecfp_featurizer``;
-- the featurizer's "hash code", an MD5 hash of its parameters: ``4b52a``.
-
-Attributed models get an additional ``attributed_`` prefix. Model hyperparameters are **not** part of the name, so
-retraining the same model with different hyperparameters on the same data overwrites the previous results.
-
-The data directory name (``scaffold_7764c_tanimoto_5p_filter_dfa1b_91da5``) — one model can have several — follows
-suit and is composed of:
-
-- the splitter key, its type and a hash of its parameters: ``scaffold_7764c``;
-- the filter key, with a hash of the filter's parameters including its fingerprint:
-  ``tanimoto_5p_filter_dfa1b`` (``nofilter`` if no filter was used);
-- a hash of the dataset list, the test-origin dataset and the task setting: ``91da5``.
-
-The same key names the train-test split in ``data/cache/splits``, which is what lets a split, and the applicability
-domain fitted on it, be shared by every model trained from it.

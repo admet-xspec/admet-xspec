@@ -1,4 +1,3 @@
-=============================
 Choosing your processing plan
 =============================
 
@@ -12,9 +11,9 @@ A **processing plan** is a gin file that decides which steps of
 - ``train.gin`` trains a model with the fixed hyperparameters of the predictor config.
 - ``train_optimize.gin`` searches for hyperparameters first, then trains with the best ones found.
 - ``train_load_hyperparams.gin`` trains with hyperparameters found in an earlier run
-  (see `Reusing optimized hyperparameters`_).
+  (see :ref:`reusing-optimized-hyperparams`).
 - ``fit_applicability_domain.gin`` adds an applicability domain to an already trained model, using the cached split and
-  ``model.pkl`` (see :ref:`applicability-domain`).
+  ``model.pkl`` (see :doc:`applicability_domain`).
 
 Steps of each plan
 ------------------
@@ -38,7 +37,10 @@ Each of the ten steps is switched on or off by one ``ProcessingPipeline.do_*`` f
 If ``do_train_model`` is ``False``, steps 7, 8 and 10 are skipped regardless of their flags. The refit model is only
 saved if ``do_save_trained_model`` is also ``True``.
 
-To build your own plan, copy an existing one and change its flags.
+To build your own plan, copy an existing one and change its flags. ``configs/processing_plans/_possible_plans.gin``
+lists the ten flags with their types, as a reference while writing one.
+
+.. _reusing-optimized-hyperparams:
 
 Reusing optimized hyperparameters
 ---------------------------------

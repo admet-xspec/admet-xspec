@@ -21,19 +21,16 @@ ADMET-XSpec implements:
      ADMET-XSpec or adopting its pinned dependencies.
    - **Chemical stability triage** of molecules, to flag compounds unlikely to survive an assay intact.
 
-For the installation instructions refer to the :doc:`quickstart` section.
+Where to start
+--------------
 
-What the tool is for
---------------------
+- :doc:`overview` — what the tool is for, and how a run fits together. Read this first.
+- :doc:`quickstart` — install it and run a worked experiment.
+- :doc:`sourcing_data` — put your own data in, or use one of the :doc:`bundled datasets <datasets>`.
+- :doc:`commands` — every command-line entry point on one page.
+- :doc:`glossary` — the vocabulary these pages use.
 
-ADMET-XSpec exists to let researchers investigate the viability of integrating non-human ADMET data into the human
-drug development process. Several design decisions only make sense in that light, and are worth keeping in mind while
-reading the rest of these pages:
-
-- augmenting datasets only ever enter the **train** set, so the test set stays human (:doc:`training`);
-- augmenting molecules can be filtered by Tanimoto distance to the human data (:doc:`training`);
-- a binary classification threshold may be "arbitrary" — the median of the human regression values, say — because the
-  question is whether added data helps, not where the true activity cut-off lies (:doc:`sourcing_data`).
+If you use ADMET-XSpec in published work, see :doc:`citing`.
 
 .. note::
 
@@ -41,27 +38,44 @@ reading the rest of these pages:
 
 .. toctree::
    :caption: Getting started
+   :maxdepth: 2
 
+   overview
    quickstart
    sourcing_data
-   config
+   datasets
 
 .. toctree::
-   :caption: Training and prediction
+   :caption: Building experiments
+   :maxdepth: 2
 
    processing_plans
+   components
+   applicability_domain
+   config
    training
-   featurizers
+
+.. toctree::
+   :caption: Using trained models
+   :maxdepth: 2
+
    inference
+   bundles
+   mini_xspec
 
 .. toctree::
    :caption: Additional tools
+   :maxdepth: 2
 
-   applicability_domain
-   bundles
    stability
 
 .. toctree::
    :caption: Reference
+   :maxdepth: 2
 
+   commands
+   cache
+   glossary
    api
+   citing
+   changelog

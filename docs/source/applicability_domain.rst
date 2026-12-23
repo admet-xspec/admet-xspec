@@ -1,6 +1,3 @@
-.. _applicability-domain:
-
-====================
 Applicability domain
 ====================
 
@@ -89,7 +86,8 @@ models. ``similarity_bins`` adds quartiles of the raw similarity for reference, 
 *this* test set and so do not transfer. A subset of fewer than two molecules, or one where a metric is undefined
 (e.g. ROC-AUC of a single-class subset), gets ``metrics: null`` and a ``note`` saying why.
 
-Random splits leave few test molecules in the low deciles, so scaffold splits give more informative calibrations.
+Random splits leave few test molecules in the low deciles, so scaffold splits give more informative calibrations
+(:ref:`splitters`).
 
 Storage
 -------
@@ -117,9 +115,11 @@ Set the flag and configure the domain in the experiment config:
    ProcessingPipeline.do_fit_applicability_domain = True
 
 The domains are fitted and the model calibrated right after evaluation, before the refit. The domain is saved with the
-split, so the split must be cached (``do_dump_train_test = True``).
+split, so the split must be cached (``do_dump_train_test = True``); see :doc:`cache` for where it lands.
 
 The ``train*`` plans already set the flag. To train without a domain, see :doc:`config`.
+
+.. _fitting-domains-later:
 
 Fitting for models trained earlier
 ----------------------------------
@@ -169,3 +169,5 @@ To process a single experiment instead, swap its processing plan for
 nor trains; it uses the cache keys of the experiment.
 
 Inference fits a missing domain on first use as well (see :doc:`inference`), but it cannot calibrate it.
+A fitted domain can also be exported with its model, so that predictions made from another project are scored the
+same way (:doc:`bundles`).

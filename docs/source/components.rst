@@ -1,15 +1,69 @@
-==========================
-Featurizers and predictors
-==========================
+Pipeline components
+===================
 
-This chapter describes what the featurizers and predictors compute. Their configs are in ``configs/featurizers/`` and
-``configs/predictors/``, and any parameter below can also be set in an experiment's general config.
+Four of the five components of a :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` are described here:
+the splitter, the similarity filter, the featurizer and the predictor. The fifth, the applicability domain, has its
+own chapter (:doc:`applicability_domain`). Each is selected by including one gin file from ``configs/``, and any
+parameter below can also be set directly in an experiment's general config (:doc:`config`).
+
+.. contents:: On this page
+   :local:
+   :depth: 1
+
+.. _splitters:
+
+Splitters
+---------
+
+The splitter divides the **test-origin** dataset into a train and a test part. Augmenting datasets are not split:
+they are concatenated onto the train part afterwards, so the test set stays human-only (:doc:`overview`). Every row
+keeps the friendly name of its dataset in the ``source`` column.
+
+Splitting is implemented by :class:`~admet_xspec.data.split.DataSplitterBase`:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Config
+     - Splitter
+   * - ``configs/splitters/random.gin``
+     - :class:`~admet_xspec.data.split.RandomSplitter` — a random split. ``stratify = True`` keeps the class ratio of
+       a classification dataset in both parts.
+   * - ``configs/splitters/scaffold.gin``
+     - :class:`~admet_xspec.data.split.ScaffoldSplitter` — a split on Bemis-Murcko scaffolds, so no scaffold appears
+       in both parts. The harder, more realistic setting, and the one the examples use.
+
+Both default to ``test_size = 0.2`` and ``random_state = 42``. Both parameters enter the splitter's cache key, so
+changing either produces a new split directory rather than overwriting the old one (:doc:`cache`).
+
+.. _similarity-filters:
+
+Similarity filters
+------------------
+
+A similarity filter removes augmenting (e.g. rat or mouse) molecules that are too similar to the human data, so that
+the label noise of near-duplicates does not hurt performance on the human test set. The test set and the human train
+rows are never filtered.
+
+A molecule is kept only if its minimum Tanimoto distance to the reference set is **greater than**
+``TanimotoFilter.min_distance_to_test_post_filtering``. The reference set is chosen with ``TanimotoFilter.against``:
+
+- ``'test'`` (``*_to_test.gin``) -- the test set only;
+- ``'test_origin'`` (``*_to_whole.gin``) -- the whole test-origin dataset (its train and test parts).
+
+The ``5p``, ``10p``, ... in the names of the files in ``configs/sim_filters/`` stand for the minimum distance in
+percent, so ``tanimoto_5p_to_whole.gin`` drops every augmenting molecule with a Tanimoto similarity of 0.95 or more to
+any human molecule. Distances are always computed on ECFP4 bit fingerprints, regardless of the model's featurizer.
+``configs/sim_filters/none.gin`` filters nothing.
+
+.. _featurizers:
 
 Featurizers
 -----------
 
 A featurizer turns a list of SMILES into a feature matrix. Features are cached on disk, keyed by the featurizer's name
-and a hash of its parameters, so two runs sharing a featurizer compute each molecule once.
+and a hash of its parameters, so two runs sharing a featurizer compute each molecule once (:ref:`feature-cache`).
 
 .. list-table::
    :header-rows: 1
@@ -49,6 +103,11 @@ and a hash of its parameters, so two runs sharing a featurizer compute each mole
 :class:`~admet_xspec.data.featurizer.PropertyEcfpFeaturizer` concatenates the descriptors with an ECFP block; it works
 but ships no ready-made config.
 
+.. note::
+
+   Do not include files from ``configs/featurizers/proprietary/`` in an experiment config. They configure the
+   fingerprints used internally by the similarity filters and the applicability domains.
+
 .. _feature-scaling:
 
 Scaling
@@ -75,6 +134,8 @@ Any scikit-learn transformer works.
 In short: **trees and forests work with any featurizer; the MLP and the SVM want a scaler** wherever the block would
 otherwise be raw. MiniMol embeddings are the exception: they already sit in a narrow range (roughly 0 to 8), so they
 also work unscaled. No scaler enters the cache key, so a scaled and an unscaled run share one feature cache.
+
+.. _predictors:
 
 Predictors
 ----------
@@ -105,40 +166,13 @@ in the second column are the ones that appear in model cache keys.
      - ``MLP_clf`` / ``MLP_reg``
      - scikit-learn multi-layer perceptron (see :ref:`mlp-predictors`). Needs scaled features.
 
-Each ``*_attributed.gin`` variant sets ``do_attributed_learning = True``, which appends the one-hot source vector to
-the features (see :ref:`attributed-learning`). XGBoost predictors (``XGB_clf``, ``XGB_reg``) exist in the package but are
-experimental and have no config files yet.
+The classifier configs are in ``configs/predictors/classifiers/`` and the regressors in
+``configs/predictors/regressors/``. Each ``*_attributed.gin`` variant sets ``do_attributed_learning = True``, which
+appends the one-hot source vector to the features (see :ref:`attributed-learning`). XGBoost predictors (``XGB_clf``,
+``XGB_reg``) exist in the package but are experimental and have no config files yet.
 
-Shipped search spaces
-~~~~~~~~~~~~~~~~~~~~~
-
-Each predictor config includes its own search space from ``optimization/``, used by ``train_optimize.gin``:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 16 16 68
-
-   * - Predictor
-     - Trials
-     - Searched
-   * - ``rf``
-     - 250
-     - ``n_estimators``, ``max_depth``, ``min_samples_split``, ``min_samples_leaf``, ``max_features``; the classifier
-       also searches ``criterion``.
-   * - ``lgbm``
-     - 1000
-     - ``n_estimators``, ``learning_rate``, ``num_leaves``, ``min_child_samples``, ``colsample_bytree``,
-       ``subsample``, ``reg_lambda``, ``reg_alpha``. ``max_depth`` stays at ``-1`` and ``num_leaves`` controls tree
-       size, as LightGBM recommends: searching both would let a shallow depth cap the leaves.
-   * - ``svm``
-     - 250
-     - ``C``, ``gamma``, ``kernel`` (``rbf`` only).
-   * - ``mlp``
-     - 1000
-     - The architecture (see :ref:`mlp-predictors`), plus ``alpha``, ``learning_rate_init``, ``batch_size``, ``activation``,
-       ``early_stopping`` and ``n_iter_no_change``.
-
-The tuple syntax of ``params_distribution``, and the data the trials are scored on, are described in :doc:`training`.
+Each predictor config also includes its own Optuna search space from ``optimization/``. The spaces, and the data the
+trials are scored on, are described in :doc:`training`.
 
 .. _mlp-predictors:
 
@@ -254,4 +288,4 @@ environment works, printing ``MiniMol environment OK: (2, 512)``. If the featuri
 .. note::
 
    MiniMol models cannot be exported as portable bundles, because the embeddings come from a separate environment
-   that a bundle cannot carry. See :doc:`bundles`.
+   that a bundle cannot carry. See :ref:`bundle-support-matrix`.

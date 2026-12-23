@@ -41,7 +41,8 @@ Run it with:
 Choosing the model
 ------------------
 
-A trained model is identified by the two directory names under ``data/cache/models`` described in :doc:`training`:
+A trained model is identified by the two directory names under ``data/cache/models`` described in
+:ref:`cache-keys`:
 
 - ``model_cache_key`` -- the model directory, e.g. ``AChE_human_pIC50_RF_reg_ecfp_featurizer_4efda``;
 - ``data_cache_key`` -- its data subdirectory, e.g. ``scaffold_7764c_nofilter_9a75c``.
@@ -68,7 +69,7 @@ source, that source is used for all rows.
 Applicability domain
 --------------------
 
-With an applicability domain configured (see :ref:`applicability-domain`), every prediction is also scored for how
+With an applicability domain configured (see :doc:`applicability_domain`), every prediction is also scored for how
 close the molecule is to the model's training data:
 
 .. code-block:: text
@@ -132,6 +133,8 @@ Settings
      - Rows read, featurized and predicted at a time, so memory does not grow with the input size. ``None`` reads
        the whole input at once. The output does not depend on it. Featurizer caching is off during inference.
 
+.. _prediction-columns:
+
 Output
 ------
 
@@ -152,10 +155,9 @@ The results are written to
   so they are comparable across models and runs.
 - ``operative_config.gin`` and the console log of the run.
 
-.. _external-inference:
-
 Inference from another project
 ------------------------------
 
 To predict from a project that does not install ADMET-XSpec, export the model as a portable **bundle**
-(see :doc:`bundles`).
+(:doc:`bundles`) and read it with mini-xspec (:doc:`mini_xspec`). The prediction columns are the same ones
+listed above.

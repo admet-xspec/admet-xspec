@@ -1,6 +1,5 @@
-===========================
 Chemical stability triage
-===========================
+=========================
 
 Before trusting an ADMET measurement — or a model prediction — for a compound, it is worth asking whether the molecule
 survives the assay at all. A compound that hydrolyses in buffer, oxidises in medium or alkylates the first nucleophile
@@ -21,6 +20,10 @@ It is deliberately cheap: substructure matching only, no quantum chemistry, no k
    **A clean result is not a stability claim.** BRENK is a lead-unsuitability and toxicophore filter, not a stability
    filter, and it is silent on a number of genuinely labile motifs. Use a non-zero score as a reason to look closer;
    never use a zero as evidence that a compound is fine. See :ref:`stability-limitations`.
+
+.. contents:: On this page
+   :local:
+   :depth: 1
 
 The assay regime it is tuned for
 --------------------------------
@@ -97,6 +100,8 @@ trouble on one:
    * - ``avoid``
      - 3 and above
      - Treat measurements on this compound as suspect unless stability was checked.
+
+.. _running-stability:
 
 Running it
 ----------

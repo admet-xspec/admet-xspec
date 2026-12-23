@@ -14,7 +14,8 @@ you. A dataset directory contains two files:
 - ``params.yaml``, which tells the software how to interpret the data.
 
 In ``params.yaml`` you give the dataset a short, descriptive **friendly name**, used to refer to it in experiment
-configs. All known friendly names are listed in ``data/datasets/registry.txt``.
+configs. All known friendly names are listed in ``data/datasets/registry.txt``; the datasets that ship with the
+repository are catalogued in :doc:`datasets`.
 
 A dataset is identified by the pair **(friendly name, task setting)**. The regression and the binary classification
 variant of the same data can therefore share a friendly name, while two directories with the same friendly name *and*
@@ -79,6 +80,10 @@ negated logarithms and using the transformed values as the new labels in trainin
    As ChEMBL reports IC50 in nM, ``-log10(IC50 [nM])`` equals pIC50 - 9. For example, an IC50 of 1 µM
    (1000 nM) becomes ``-3``.
 
+Some of the shipped ``params.yaml`` files carry further keys — ``raw_or_derived``, ``category`` and
+``dataset_params`` — which are bookkeeping left by the authors. The pipeline does not read them, and a new dataset
+does not need them.
+
 Binary classification dataset setup
 -----------------------------------
 
@@ -132,6 +137,8 @@ allow an unambiguous assignment is dropped.
    sets the threshold at the median of the (transformed) labels :math:`y` of this dataset and results in an
    approximately balanced dataset.
 
+.. _sharing-a-threshold:
+
 Sharing a threshold between datasets
 ------------------------------------
 
@@ -175,4 +182,4 @@ To inspect the result before training, run the ``normalize.gin`` plan, which sto
    Prepared datasets are cached. After changing ``params.yaml``, delete the dataset's ``prepared_data.csv`` (and the
    train-test splits and models built from it in ``data/cache``) or run with
    ``ProcessingPipeline.override_cache = True``. ``python -m scripts.clear_prepared_data_cache`` deletes every
-   ``prepared_data.csv`` at once, after confirmation.
+   ``prepared_data.csv`` at once, after confirmation. :doc:`cache` lists what to invalidate when.

@@ -70,9 +70,10 @@ To fill in the template:
    applicability domain. The ``train*`` plans set ``do_fit_applicability_domain = True``, so a domain has to be
    configured or the pipeline refuses to start. To train without one, include
    ``applicability_domains/none.gin`` **and** set ``ProcessingPipeline.do_fit_applicability_domain = False``
-   (see :ref:`applicability-domain`).
+   (see :doc:`applicability_domain`).
 3. Set the dataset list using the datasets' friendly names. The list of all friendly names identified in the
-   ``data/datasets/`` directory can be found in the ``data/datasets/registry.txt`` text file.
+   ``data/datasets/`` directory can be found in the ``data/datasets/registry.txt`` text file, and the datasets
+   shipped with the repository are catalogued in :doc:`datasets`.
    A friendly name usually appears there twice, because the same name is shared by the ``regression`` and the
    ``binary_classification`` variant of a dataset (see :doc:`sourcing_data`).
 4. Set ``ProcessingPipeline.test_origin_dataset`` to the friendly name of the dataset that should populate the test set.
@@ -94,20 +95,20 @@ Each component of the ``ProcessingPipeline`` is represented by a gin file in ``c
    * - ``processing_plans/``
      - Which pipeline steps to run (:doc:`processing_plans`).
    * - ``splitters/``
-     - ``random.gin`` and ``scaffold.gin`` (:doc:`training`).
+     - ``random.gin`` and ``scaffold.gin`` (:ref:`splitters`).
    * - ``featurizers/``
-     - Fingerprints, descriptors and embeddings (:doc:`featurizers`). Do not include files from ``proprietary/``
+     - Fingerprints, descriptors and embeddings (:ref:`featurizers`). Do not include files from ``proprietary/``
        directly; they are used internally by the similarity filters and applicability domains.
    * - ``sim_filters/``
      - ``none.gin`` and the Tanimoto filters (:ref:`similarity-filters`).
    * - ``predictors/``
      - ``classifiers/`` and ``regressors/``, each with ``lgbm.gin``, ``mlp.gin``, ``rf.gin`` and ``svm.gin``
-       (:doc:`featurizers`), their ``*_attributed.gin`` variants (:ref:`attributed-learning`), and the search spaces
+       (:ref:`predictors`), their ``*_attributed.gin`` variants (:ref:`attributed-learning`), and the search spaces
        in ``optimization/``. The MLP and the SVM need scaled features (:ref:`feature-scaling`).
    * - ``applicability_domains/``
      - ``tanimoto_knn.gin`` and ``none.gin`` (:doc:`applicability_domain`).
    * - ``data_interface/``
-     - Locations of the data and cache directories.
+     - Locations of the data and cache directories (:doc:`cache`).
    * - ``examples/``
      - Ready-to-run experiments (:doc:`quickstart`) and the template above.
 
@@ -125,7 +126,7 @@ The following optional parameters can be added to the general config:
      - Description
    * - ``override_cache``
      - ``False``
-     - Regenerate prepared datasets and train-test splits even if they exist in cache.
+     - Regenerate prepared datasets and train-test splits even if they exist in cache (see :doc:`cache`).
    * - ``manual_train_splits`` / ``manual_test_splits``
      - ``None``
      - Lists of friendly names of previously saved splits (see ``data/cache/splits/registry.txt``). Used instead of
@@ -134,7 +135,7 @@ The following optional parameters can be added to the general config:
    * - ``hyperparams_source_sim_filter``
      - ``None``
      - With ``train_load_hyperparams.gin``, the similarity filter of the run whose hyperparameters should be loaded
-       (see :doc:`processing_plans`).
+       (see :ref:`reusing-optimized-hyperparams`).
    * - ``ci_n_bootstraps``
      - ``1000``
      - Number of bootstrap resamples of the test set used for metric confidence intervals.

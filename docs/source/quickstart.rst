@@ -53,11 +53,12 @@ Run a demo experiment with Conda to test your installation:
 
    python -m process --cfg configs/examples/train_lgbm.gin
 
-Three experiments to run right now
-----------------------------------
+Four experiments to run right now
+---------------------------------
 
-These example configs run immediately after the installation. With conda, replace ``uv run process.py`` with
-``python -m process``. The next chapters explain how to build your own.
+These example configs run immediately after the installation, on the data shipped with the repository
+(:doc:`datasets`). With conda, replace ``uv run process.py`` with ``python -m process``. The next chapters explain
+how to build your own.
 
 1. **Add rat and mouse data to a human dataset.** Trains a LightGBM classifier of acetylcholinesterase (AChE)
    inhibition on ECFP4 fingerprints with fixed hyperparameters, and evaluates it on human data from a scaffold split.
@@ -81,5 +82,20 @@ These example configs run immediately after the installation. With conda, replac
 
       uv run process.py --cfg configs/examples/train_rf_attributed.gin
 
+4. **Optimize a neural network.** Searches the architecture and training hyperparameters of a multi-layer
+   perceptron regressor of human AChE IC50 on ECFP4 bits, then trains the best one found
+   (see :ref:`mlp-predictors`). The slowest of the four.
+
+   .. code-block:: bash
+
+      uv run process.py --cfg configs/examples/train_mlp_optimize.gin
+
 Once a model is trained, use it on new molecules with ``predict.py`` (:doc:`inference`). Both scripts accept
-``--log-level`` (e.g. ``DEBUG``) to change how much is logged.
+``--log-level`` (e.g. ``DEBUG``) to change how much is logged; :doc:`commands` lists every entry point.
+
+Where to go next
+----------------
+
+- :doc:`overview` — how the pieces fit together, if you have not read it yet.
+- :doc:`config` — write your own experiment config.
+- :doc:`sourcing_data` — bring in your own molecules and labels.
