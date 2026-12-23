@@ -2,15 +2,6 @@
 Portable model bundles (mini-xspec)
 ===================================
 
-.. admonition:: Goals
-   :class: tip
-
-   After reading this section, you will be able to:
-
-   #. Export a trained model as a self-contained bundle.
-   #. Predict with it from a project that has its own library versions, without installing ADMET-XSpec.
-   #. Understand why a bundle refuses to load rather than returning wrong numbers.
-
 :doc:`inference` runs models inside this repository. That requires its gin configs, its cache layout and its pinned
 dependencies — right for experiments, wrong for a project that only wants predictions and cannot adopt
 ``numpy==2.3.3`` and ``scikit-learn==1.7.2``.
@@ -49,7 +40,7 @@ not know, is refused with a message saying so rather than being read approximate
 Exporting a bundle
 ------------------
 
-.. code:: bash
+.. code-block:: bash
 
    python -m scripts.export_bundle \
        --model-key LogD_MoleculeNet_LightGBM_reg_maplight_featurizer_2d9ee \
@@ -116,7 +107,7 @@ Installing mini-xspec
 
 mini-xspec is not published to PyPI. Install it from a checkout of this repository, or straight from git:
 
-.. code:: bash
+.. code-block:: bash
 
    pip install ./admet-xspec/mini-xspec
    pip install "mini-xspec[lightgbm] @ git+https://github.com/admet-xspec/admet-xspec#subdirectory=mini-xspec"
@@ -183,25 +174,18 @@ Then one block per model, prefixed with the model's endpoint name, matching ``pr
      - The regression value, or the predicted probability of class ``1``.
    * - ``<task>_class``
      - Classifiers only: the predicted class, as a nullable boolean.
-   * - ``<task>_ad_support``
-     - The 0-1 applicability score (see :ref:`applicability-domain`).
-   * - ``<task>_ad_support_decile``
-     - Its tenth, 1-10, where 10 is the best supported.
-   * - ``<task>_ad_similarity``
-     - The raw mean Tanimoto similarity the score is derived from.
-   * - ``<task>_ad_nearest_smiles``
-     - The most similar training molecule.
+   * - ``<task>_ad_*``
+     - The four applicability-domain columns, if the bundle has a domain (see :doc:`inference`).
 
-For an endpoint named ``LogD_MoleculeNet`` that gives ``LogD_MoleculeNet_ad_support``, and so on. For attributed
-models, pass ``source=`` (or ``sources=`` for a set) to select the one-hot endpoint vector; it may be omitted only
-when the model was trained on a single source.
+For attributed models, pass ``source=`` (or ``sources=`` for a set) to select the one-hot endpoint vector; it may be
+omitted only when the model was trained on a single source.
 
 The command line
 ~~~~~~~~~~~~~~~~
 
 Installing mini-xspec provides a ``mini-xspec`` command:
 
-.. code:: bash
+.. code-block:: bash
 
    mini-xspec info    bundles/logd      # print the manifest
    mini-xspec verify  bundles/logd      # check it reproduces its reference predictions
@@ -209,12 +193,8 @@ Installing mini-xspec provides a ``mini-xspec`` command:
    mini-xspec predict -b bundles/logd -b bundles/herg -i molecules.csv   # several at once
    mini-xspec alerts  -i molecules.csv -o alerts.csv --id-column id      # stability alerts, no bundle
 
-``verify`` takes ``--rtol`` (default ``1e-5``) and ``--atol`` (default ``1e-6``). ``predict`` takes ``--bundle``/``-b``
-(repeatable, required), ``--input``/``-i``, ``--output``/``-o`` (stdout if omitted), ``--smiles-column`` (auto-detected
-otherwise), ``--source``, ``--threads`` and ``--verify``. Input is read as comma-separated for ``.csv``,
-tab-separated for ``.tsv``, and one SMILES per line otherwise. ``alerts`` takes ``--input``/``-i``,
-``--output``/``-o`` (stdout if omitted), ``--smiles-column``, ``--id-column``, ``--config``, ``--jobs``,
-``--no-salt-removal`` and ``--no-metadata``; it needs no bundle. A global ``--log-level`` precedes the subcommand.
+Input is read as comma-separated for ``.csv``, tab-separated for ``.tsv``, and one SMILES per line otherwise. Run
+``mini-xspec <command> --help`` for all options.
 
 .. _bundles-stability:
 
@@ -225,7 +205,7 @@ mini-xspec also ships :mod:`admet_xspec.stability` as ``mini_xspec.stability``, 
 runs beside predictions in a project that does not install this repository. It needs only RDKit and pandas — no bundle,
 no estimator — and cleans SMILES exactly as featurization does:
 
-.. code:: python
+.. code-block:: python
 
    from mini_xspec import BrenkChecker
 
@@ -247,16 +227,12 @@ scoring over them.
 A domain belongs to a *split*, not to a model (see :ref:`applicability-domain`), and it has to be fitted before it can
 be exported. If it is not fitted yet:
 
-.. code:: bash
+.. code-block:: bash
 
    python applicability_domain.py --models 'LogD_MoleculeNet_*' --splits 'scaffold_*'
 
 Exporting fails with a message naming the domain if it is not fitted, rather than quietly producing a bundle without
-one. Without ``--domain-key`` the bundle simply has no domain and the four columns above are absent.
-
-What ends up in the bundle is the reference set itself: the training fingerprints packed bit-wise, their popcounts, the
-reference SMILES and the support grid, in ``arrays.npz``. No pickled domain object. For a 4200-molecule 2048-bit
-reference set that is about 370 kB.
+one. Without ``--domain-key`` the bundle simply has no domain and no ``<task>_ad_*`` columns.
 
 Three practical notes. The reference fingerprints are the largest part of most bundles, so pass ``with_domain=False``
 to :meth:`Predictor.from_bundle` when the domain columns are not needed and memory matters. A reference set is a list
@@ -264,23 +240,12 @@ of training SMILES, so a model trained on data that cannot be redistributed shou
 either. And a bundle exported before the support grid existed carries only ``ad_similarity`` and ``ad_nearest_smiles``;
 it reports no ``ad_support`` rather than guessing one, so re-export it to get the full set.
 
-Per-model calibration (test metrics per applicability decile) is *not* part of a bundle. It describes how a model
-behaved on its test split, which is a property of the experiment rather than something needed to predict, and it stays
-in the model directory.
-
 Why bundles are verified on load
 --------------------------------
 
-Library versions change predictions without raising anything. RDKit 2025.03, for instance, re-ordered the columns of
-the ErG fingerprint that :class:`~admet_xspec.data.featurizer.MapLightFeaturizer` uses, so a MapLight model reads
-permuted features under an older RDKit and returns wrong numbers silently.
-:class:`~admet_xspec.data.featurizer.PropertyFeaturizer` had a related hazard until its descriptor list was pinned: it
-read every descriptor the installed RDKit offered, and that list grows between releases.
+Different library versions can change predictions without raising anything, so bundles are checked on load.
 
-Bundles handle both. Both descriptor featurizers are pinned to a fixed list of names, the bundle records that list, and
-mini-xspec computes those descriptors by name, so a missing descriptor raises at load instead of shifting columns.
-
-And every bundle stores the predictions it made at export, in ``reference.csv``. :meth:`Predictor.from_bundle`
+Every bundle stores the predictions it made at export, in ``reference.csv``. :meth:`Predictor.from_bundle`
 re-predicts those molecules on every load — that is what ``verify=True``, the default, does — and refuses to return
 numbers it cannot reproduce. It costs one prediction over a couple of dozen molecules. A failure names the packages
 whose versions differ:
@@ -332,16 +297,3 @@ naming the reason, rather than producing a bundle that predicts differently.
    * - Estimators
      - Random forest, SVM, LightGBM, XGBoost and MLP, for regression and binary classification. There is no
        multiclass path.
-
-Keeping the two in step
------------------------
-
-mini-xspec carries its own copy of the feature pipeline, the SMILES standardization and the stability alerts rather
-than importing this package, which is what lets it stay dependency-light. The cost is that a featurizer, the
-standardization, the prediction path or the alert weights cannot be changed on one side alone: both implementations
-have to be changed together.
-
-Nothing checks that automatically — the repository has no cross-package parity suite — so the safeguard is the one each
-bundle carries. ``reference.csv`` holds the predictions this repository made at export time, and every load re-predicts
-them, so a divergence surfaces as a refused load rather than as wrong numbers. It catches drift when the bundle is
-used, not when the code is changed, which is why a change to either side is worth exporting a bundle and loading it.

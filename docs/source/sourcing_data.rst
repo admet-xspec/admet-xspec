@@ -1,81 +1,33 @@
 Data sourcing & setup
 =====================
 
-.. note::
+Each dataset lives in its own subdirectory somewhere in ``data/datasets``; how you organize the directories is up to
+you. A dataset directory contains two files:
 
-   ADMET-XSpec handles ChEMBL-sourced datasets automatically. All external datasets
-   must be reformatted manually as ``.csv`` files containing at least the following two columns:
+- **One** ``.csv`` **file with the molecules and labels.** ChEMBL exports can be dropped in unchanged. Any other
+  dataset needs at least these two columns (the delimiter is detected automatically):
 
-   - a **SMILES** column, named ``smiles``, ``SMILES``, ``Smiles`` or ``molecule``;
-   - a **label** column with continuous or binary labels, named ``y``, ``Y``, ``label``, ``Label``, ``LABEL``
-     or ``Standard Value``.
+  - a **SMILES** column, named ``smiles``, ``SMILES``, ``Smiles`` or ``molecule``;
+  - a **label** column with continuous or binary labels, named ``y``, ``Y``, ``label``, ``Label``, ``LABEL``
+    or ``Standard Value``.
 
-Introductory note
------------------
+- ``params.yaml``, which tells the software how to interpret the data.
 
-**This page contains all the necessary information on how to use
-ADMET-XSpec with your own datasets.**
-
-The most important piece of information to keep in mind when using
-ADMET-XSpec is that **each dataset must be placed in a separate
-subdirectory somewhere in** ``data/datasets``. The exact organization of
-the directories populating ``data/datasets`` is not critical and may be
-modified according to personal preferences.
-
-To facilitate experiment config creation, each dataset is assigned what
-we will refer to as a **friendly name**. A friendly name for a new
-dataset is established by the user. A good practice would be to keep it
-short, yet sufficiently descriptive. The software regularly scans the
-``data/datasets`` directory in search of previously unseen friendly
-names — the current list of datasets (their friendly names) is stored in
-``data/datasets/registry.txt``.
+In ``params.yaml`` you give the dataset a short, descriptive **friendly name**, used to refer to it in experiment
+configs. All known friendly names are listed in ``data/datasets/registry.txt``.
 
 A dataset is identified by the pair **(friendly name, task setting)**. The regression and the binary classification
 variant of the same data can therefore share a friendly name, while two directories with the same friendly name *and*
 the same ``task_setting`` are an error.
 
-.. admonition:: Goals
-   :class: tip
-
-   After reading this section, you should understand:
-
-   #. Where to place raw datasets downloaded from ChEMBL
-   #. How ``params.yaml`` defines how :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` will
-      handle your dataset
-   #. How to use regression datasets for binary classification
-
-Suppose you have human- and mouse-sourced data for the prediction of
-acetylcholinesterase (AChE) inhibition as continuous IC50 values. We
-will discuss how to set those up to train both regression and binary
-classification models within ADMET-XSpec.
-
-Each dataset directory must contain the following two components:
-
-- Exactly one tabular datafile containing the molecules (SMILES) and labels
-
-  - Data exported as ``.csv`` from ChEMBL (semicolon-separated) can be placed directly, as it is
-    handled by the software
-  - External data must be hand-curated to make it into a ``.csv`` with a SMILES and a label column (see the note
-    at the top of this page); the delimiter is detected automatically
-
-- ``params.yaml`` file, containing data necessary for the dataset to be
-  correctly interpreted by the software
-
-After the first run, the directory will also contain the ``prepared_data.csv`` file and a ``preparation_log``
-(see :doc:`models`).
-
 Regression dataset setup
 ------------------------
 
-Let's address the first point — we create a subdirectory in
-``data/datasets`` and drop our ChEMBL-sourced ``.csv`` file there. As we
-are preparing a dataset for training human AChE IC50 regressors, our
-data file will land in the following path::
+As an example, we set up human acetylcholinesterase (AChE) IC50 data from ChEMBL. The data file goes to::
 
    data/datasets/AChE/human/regression/DOWNLOAD.csv
 
-Now we should discuss what should end up in the contents of every
-``params.yaml`` file.
+and is described by a ``params.yaml`` next to it.
 
 ``data/datasets/AChE/human/regression/params.yaml``:
 
@@ -83,8 +35,6 @@ Now we should discuss what should end up in the contents of every
    :linenos:
 
    friendly_name: "AChE_human_pIC50"
-   raw_or_derived: "raw"
-   category: "AChE_IC50"
    is_chembl: true
    task_setting: "regression"
    filter_criteria:
@@ -101,28 +51,13 @@ Now we should discuss what should end up in the contents of every
 **Line 1** provides the dataset's ``friendly_name``, which you will use
 to refer to it in your experiment's ``.gin`` configs.
 
-**Line 2** states that the ``.csv`` accompanying this ``.yaml`` (the
-downloaded dataset) is data in its ``raw``, original form, in contrast
-to splits, which are output by the :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` when
-integrating data and are always labelled as ``derived`` in their
-accompanying ``.yaml`` (yes, they get a ``friendly_name`` too, albeit
-theirs is less friendly in general).
-
-**Line 3** is a legacy field no longer used by the current codebase and
-can be skipped.
-
-**Line 4** notes whether the dataset was downloaded from ChEMBL. ChEMBL exports are read as semicolon-separated files,
+**Line 2** notes whether the dataset was downloaded from ChEMBL. ChEMBL exports are read as semicolon-separated files,
 and their ``Standard Relation`` column is used when converting continuous labels to classes (see below). Set it to
 ``false`` for datasets from other sources.
 
-**Line 5** states how the dataset should be treated: whether it is a
-``regression`` or ``binary_classification`` dataset. Since we offer the
-feature of running classification on datasets originally labelled as
-regression, we wanted to be able to use the same ``friendly_names``,
-with the :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` distinguishing between task
-settings for us. This field accomplishes that.
+**Line 3** sets the task: ``regression`` or ``binary_classification``.
 
-**Lines 6–12** define the filter criteria. For a data point to remain in the set, it must have ``nM`` in
+**Lines 4–10** define the filter criteria. For a data point to remain in the set, it must have ``nM`` in
 the ``Standard Units`` column, ``'='`` in the ``Standard Relation``
 column, and ``IC50`` in the ``Standard Type`` column. The values of
 units, relation, and type may change depending on what kind of
@@ -134,7 +69,7 @@ gather the data uploaded to ChEMBL.
    Filter criteria are applied to any column that is present in the data file; criteria for missing
    columns (e.g. in non-ChEMBL datasets) are skipped with a warning.
 
-**Lines 13–15** provide the label transformations to be used before
+**Lines 11–13** provide the label transformations to be used before
 training, applied in the listed order. Two transformations are available: ``log10`` (rows with non-positive labels are
 dropped) and ``negate``. In this example, we are transforming IC50 values into their
 negated logarithms and using the transformed values as the new labels in training.
@@ -166,8 +101,6 @@ classifiers.
    :linenos:
 
    friendly_name: "AChE_human_pIC50"
-   raw_or_derived: "raw"
-   category: "AChE_IC50"
    is_chembl: true
    task_setting: "binary_classification"
    filter_criteria:
@@ -180,14 +113,14 @@ classifiers.
      - "log10"
      - "negate"
 
-**Lines 1–4** are the same as in ``data/datasets/AChE/human/regression/params.yaml``. The friendly name can stay the
-same, because **Line 5** sets a different task setting.
+**Lines 1–2** are the same as in ``data/datasets/AChE/human/regression/params.yaml``. The friendly name can stay the
+same, because **Line 3** sets a different task setting.
 
-**Lines 6–10** keep the unit and type filters but drop the ``Standard Relation`` filter, so that censored
+**Lines 4–8** keep the unit and type filters but drop the ``Standard Relation`` filter, so that censored
 values (``<``, ``>``) can still be used where their class is unambiguous.
 
-**Line 11** sets the threshold value used to map continuous labels onto binary classes.
-**The threshold is applied after the label transformations** (lines 12–14), so it must be expressed in the
+**Line 9** sets the threshold value used to map continuous labels onto binary classes.
+**The threshold is applied after the label transformations** (lines 10–12), so it must be expressed in the
 transformed units: ``-3`` corresponds to an IC50 of 1 µM. Values of :math:`y` greater than
 or equal to the threshold are assigned class ``1`` (active), while all other data
 points are assigned class ``0`` (inactive). For ChEMBL datasets, a data point whose ``Standard Relation`` does not
@@ -207,7 +140,7 @@ This is done with ``threshold_source``, as in
 ``data/datasets/AChE/rat/binary_classification/params.yaml``:
 
 .. code-block:: yaml
-   :lineno-start: 11
+   :lineno-start: 9
 
    threshold: null
    threshold_source: "AChE_human_pIC50"
@@ -225,8 +158,21 @@ the** ``threshold_source`` **dataset**. Here, the rat data is classified with th
 - the threshold is applied to the transformed labels of the current dataset, so both datasets should use the same
   ``label_transformations``.
 
+.. _the-prepared-dataset:
+
+The prepared dataset
+--------------------
+
+On first use, the SMILES are cleaned (canonicalized, neutralized and stripped of counterions), and the filters, label
+transformations and threshold are applied. The result is saved as ``prepared_data.csv`` in the dataset's directory,
+together with a ``preparation_log``. For classification, the continuous label is kept in the ``y_cont`` column.
+
+To inspect the result before training, run the ``normalize.gin`` plan, which stops after this stage
+(see :doc:`processing_plans`).
+
 .. important::
 
-   Prepared datasets are cached. After changing ``threshold``, ``threshold_source`` or ``label_transformations`` of a
-   dataset, delete its ``prepared_data.csv`` (and the train-test splits and models built from it in ``data/cache``) or
-   run with ``ProcessingPipeline.override_cache = True``.
+   Prepared datasets are cached. After changing ``params.yaml``, delete the dataset's ``prepared_data.csv`` (and the
+   train-test splits and models built from it in ``data/cache``) or run with
+   ``ProcessingPipeline.override_cache = True``. ``python -m scripts.clear_prepared_data_cache`` deletes every
+   ``prepared_data.csv`` at once, after confirmation.

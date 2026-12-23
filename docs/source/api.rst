@@ -11,6 +11,8 @@ Pipelines
 Data handling
 -------------
 
+See :doc:`sourcing_data` for dataset preparation and :doc:`featurizers` for what each featurizer computes.
+
 .. automodule:: admet_xspec.data.data_interface
 
 .. automodule:: admet_xspec.data.split
@@ -18,6 +20,11 @@ Data handling
 .. automodule:: admet_xspec.data.featurizer
 
 .. automodule:: admet_xspec.data.sim_filter
+
+Applicability domain
+--------------------
+
+See :doc:`applicability_domain` for how these are used.
 
 .. automodule:: admet_xspec.data.applicability_domain
 

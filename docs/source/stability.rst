@@ -2,15 +2,6 @@
 Chemical stability triage
 ===========================
 
-.. admonition:: Goals
-   :class: tip
-
-   After reading this section, you will be able to:
-
-   #. Flag molecules that are likely to decompose or react covalently under assay conditions.
-   #. Read the alert columns, the severity scores and the tier a molecule lands in.
-   #. Re-weight the alerts for your own assay, and know what the tool cannot tell you.
-
 Before trusting an ADMET measurement — or a model prediction — for a compound, it is worth asking whether the molecule
 survives the assay at all. A compound that hydrolyses in buffer, oxidises in medium or alkylates the first nucleophile
 it meets produces a number, but not a number about the property you set out to measure.
@@ -76,12 +67,8 @@ Scores are **not** sums. Within an axis:
 that is, the worst hit, plus 0.5 for each additional distinct hit, capped at 4. ``score_total`` applies the same formula
 across the non-zero axis scores, again with a 0.5 increment and a cap of 4.
 
-Summing would be wrong in both directions. It would rank four mild flags above one acyl chloride, and it would
-triple-count a single functional group: benzyl azide trips ``Azido_group``, ``diazo_group`` and
-``quaternary_nitrogen_3`` for one azide.
-
-Note that ``score_total`` can exceed every individual axis score, because trouble on two independent routes is worse
-than trouble on one:
+``score_total`` can exceed every individual axis score, because trouble on two independent routes is worse than
+trouble on one:
 
 .. code-block:: text
 
@@ -114,10 +101,10 @@ than trouble on one:
 Running it
 ----------
 
-The repository script ``stability.py`` is the usual entry point. It keeps every column of the input file and appends
+The script ``stability.py`` keeps every column of the input file and appends
 the generated ones:
 
-.. code:: bash
+.. code-block:: bash
 
    python stability.py -i compounds.csv -o compounds_stability.csv --smiles-col smiles
 
@@ -162,23 +149,6 @@ the generated ones:
 Re-running the same file is safe: stability columns left by an earlier run are dropped before the new ones are added.
 The log reports the tier counts and the ten most frequent alerts.
 
-A lighter, project-independent CLI lives in the subpackage itself. It emits only the generated columns, so an
-identifier has to be named explicitly with ``--id-col``, and it also reads whitespace-separated ``.smi`` files:
-
-.. code:: bash
-
-   python -m admet_xspec.stability.cli compounds.csv -o stability.csv --id-col id --quiet-rdkit
-   python -m admet_xspec.stability.cli screen.smi -o screen_stability.csv --n-jobs 8 -v
-
-Its flags are spelled differently: ``--config`` and ``--prefix`` rather than ``--alert-config`` and ``--alert-prefix``,
-``-o`` is required, and it has ``--id-col`` and ``--quiet-rdkit`` but no ``--in-place``.
-
-.. note::
-
-   Neither CLI is installed as a console script, so there is no ``stability`` command on your ``PATH`` — despite what
-   ``python -m admet_xspec.stability.cli --help`` prints in its usage line. ``python -m admet_xspec.stability`` does
-   not work either; the module path above is required.
-
 From Python
 -----------
 
@@ -203,13 +173,6 @@ From Python
 Read results back with :func:`~admet_xspec.stability.io.read_results`, not with a plain ``pd.read_csv``. The alert
 columns are nullable ``Int8``, and ``read_csv`` turns their missing values into ``NaN``, silently promoting every
 alert column to ``float64``. ``read_results`` reapplies the dtype map from the sidecar.
-
-The schema is available before any data is read — ``checker.alert_columns``, ``checker.output_columns``,
-``checker.dtypes`` and ``checker.schema`` — which is convenient for allocating an output table up front.
-
-:class:`~admet_xspec.stability.checker.BrenkChecker` also accepts ``clean_fn`` to replace the SMILES cleaner,
-``strict_config`` to downgrade unknown config keys from an error to a warning, and ``quiet_rdkit`` to silence RDKit's
-parse logging.
 
 Output columns
 --------------
@@ -265,21 +228,9 @@ carry 10-30% duplicates.
 The metadata sidecar
 --------------------
 
-Unless disabled, each output CSV gets a ``<output>.meta.json`` next to it — note the suffix is appended, so
-``stability.csv`` yields ``stability.csv.meta.json``. It records ``generated_utc``, ``rdkit_version``,
-``pandas_version``, ``catalog`` (always ``BRENK``), ``catalog_n_entries``, ``catalog_fingerprint``,
-``column_to_brenk_description``, ``dtypes``, ``smiles_col``, ``id_col``, ``remove_salt``, the full ``config`` used, and
-the ``rows`` and ``tier_counts`` summaries.
-
-.. code-block:: json
-
-   {"catalog": "BRENK", "catalog_n_entries": 105, "catalog_fingerprint": "fc009fd009466480",
-    "rows": {"total": 5, "valid": 4, "invalid": 1},
-    "tier_counts": {"avoid": 3, "clean": 1}}
-
-Nothing pins the catalog version: the alerts come from whichever RDKit is installed. ``catalog_n_entries`` and
-``catalog_fingerprint`` (a short hash of the sorted alert descriptions) are what let you tell whether two result files
-are comparable. Compare them before pooling results produced in different environments.
+Unless disabled, each output CSV gets a ``<output>.meta.json`` next to it, recording the settings and library versions
+used. The alerts come from whichever RDKit is installed, so compare ``catalog_fingerprint`` in the two sidecars before
+pooling results produced in different environments.
 
 Re-weighting the alerts
 -----------------------
@@ -310,12 +261,6 @@ slugified column names. A key that matches no alert raises rather than silently 
 The defaults are in :mod:`admet_xspec.stability.config`: ``AXES``, ``DEFAULT_SEVERITIES``, ``AGGREGATION``
 (``extra_hit_increment`` 0.5, ``axis_cap`` 4.0, ``cross_axis_increment`` 0.5, ``total_cap`` 4.0) and
 ``TIER_THRESHOLDS``.
-
-.. warning::
-
-   If you replace ``tiers`` with labels other than ``clean``, ``watch``, ``labile`` and ``avoid``, the per-tier counts
-   printed by both CLIs disappear: that summary iterates over the default labels. The ``tier`` column in the output
-   is correct regardless; only the printed summary is affected.
 
 .. _stability-limitations:
 

@@ -23,21 +23,45 @@ ADMET-XSpec implements:
 
 For the installation instructions refer to the :doc:`quickstart` section.
 
+What the tool is for
+--------------------
+
+ADMET-XSpec exists to let researchers investigate the viability of integrating non-human ADMET data into the human
+drug development process. Several design decisions only make sense in that light, and are worth keeping in mind while
+reading the rest of these pages:
+
+- augmenting datasets only ever enter the **train** set, so the test set stays human (:doc:`training`);
+- augmenting molecules can be filtered by Tanimoto distance to the human data (:doc:`training`);
+- a binary classification threshold may be "arbitrary" — the median of the human regression values, say — because the
+  question is whether added data helps, not where the true activity cut-off lies (:doc:`sourcing_data`).
+
 .. note::
 
    This project is under active development.
 
-Table of contents
------------------
-
 .. toctree::
+   :caption: Getting started
 
    quickstart
-   features
-   config
-   models
    sourcing_data
+   config
+
+.. toctree::
+   :caption: Training and prediction
+
+   processing_plans
+   training
+   featurizers
    inference
+
+.. toctree::
+   :caption: Additional tools
+
+   applicability_domain
    bundles
    stability
+
+.. toctree::
+   :caption: Reference
+
    api
