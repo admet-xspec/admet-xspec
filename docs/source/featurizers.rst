@@ -60,14 +60,21 @@ the same transformation.
 
 By default, descriptors are standardized (``property.gin``, and the descriptor block of ``maplight.gin``), bit
 fingerprints are binary and need nothing, and **count fingerprints and embeddings are left raw**. Raw counts can slow
-down or destabilize gradient-trained models. For those, use the ``_scaled`` configs — ``ecfp_scaled.gin``,
-``ecfp_count_scaled.gin``, ``minimol_scaled.gin`` and ``maplight_scaled.gin`` — which standardize the rest of the
-matrix as well, the MapLight Morgan/Avalon/ErG block on its own statistics. They set ``EcfpFeaturizer.scaler``,
-``MinimolFeaturizer.scaler`` and ``MapLightFeaturizer.fingerprint_scaler``, and any scikit-learn transformer works.
+down or destabilize gradient-trained models. To standardize the rest of the matrix as well, set the featurizer's
+scaler parameter in your experiment config:
 
-In short: **trees and forests work with any featurizer; the MLP and the SVM want a** ``_scaled`` **one** wherever the
-block would otherwise be raw. MiniMol embeddings are the exception: they already sit in a narrow range (roughly 0 to
-8), so they also work unscaled. No scaler enters the cache key, so a scaled and an unscaled run share one feature cache.
+.. code-block:: text
+
+   EcfpFeaturizer.scaler = @sklearn.StandardScaler()            # the fingerprint block
+   MinimolFeaturizer.scaler = @sklearn.StandardScaler()         # the embedding dimensions
+   MapLightFeaturizer.fingerprint_scaler = @sklearn.StandardScaler()   # the Morgan/Avalon/ErG block,
+                                                                       #   on its own statistics
+
+Any scikit-learn transformer works.
+
+In short: **trees and forests work with any featurizer; the MLP and the SVM want a scaler** wherever the block would
+otherwise be raw. MiniMol embeddings are the exception: they already sit in a narrow range (roughly 0 to 8), so they
+also work unscaled. No scaler enters the cache key, so a scaled and an unscaled run share one feature cache.
 
 Predictors
 ----------
@@ -208,8 +215,8 @@ The defaults match the original implementation, and the features are tested agai
 fixed list used by MapLight, so new RDKit releases don't change the columns. ``property.gin`` uses a different,
 larger fixed list: every descriptor RDKit 2025.03 provides (217 of them), pinned for the same reason.
 
-**Scaling.** By default only the 200 descriptors are standardized. ``maplight_scaled.gin`` also standardizes the
-fingerprint blocks (see :ref:`feature-scaling`).
+**Scaling.** By default only the 200 descriptors are standardized. Setting
+``MapLightFeaturizer.fingerprint_scaler`` standardizes the fingerprint blocks too (see :ref:`feature-scaling`).
 
 **Invalid molecules.** SMILES that RDKit cannot parse raise an error naming them, instead of being featurized as
 zeros. Descriptors that fail or overflow ``float32`` (e.g. ``Ipc`` of very large molecules) are replaced with zeros,

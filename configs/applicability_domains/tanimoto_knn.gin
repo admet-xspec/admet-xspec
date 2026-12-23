@@ -1,6 +1,7 @@
-# Mean Tanimoto similarity (2048-bit ECFP4) to the k most similar training molecules.
-# Molecules scoring below the `threshold_percentile`-th percentile of the training
-# molecules' own leave-one-out scores are out of the domain.
+# Mean Tanimoto similarity (2048-bit ECFP4) to the k most similar training molecules,
+# re-expressed as `ad_support`: the fraction of training molecules a query is at least
+# as well supported as. Nothing is ever classified as in or out of the domain;
+# `threshold_percentile` only pins the support scale to an exact knot.
 include "configs/featurizers/proprietary/tanimoto_ecfp.gin"
 TanimotoKnnDomain.featurizer = %tanimoto_featurizer
 TanimotoKnnDomain.k = 5
