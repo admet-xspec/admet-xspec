@@ -1,12 +1,6 @@
 Inference with trained models
 =============================
 
-.. admonition:: Goals
-   :class: tip
-
-   After reading this section, you will be able to use a model trained by
-   :class:`~admet_xspec.processing_pipeline.ProcessingPipeline` to make predictions for new molecules.
-
 Inference is run with ``predict.py``, configured, like training, by a single ``gin`` file. An example is provided in
 ``configs/examples/predict.gin``. It uses the model trained by ``configs/examples/train_rf_optimize.gin``
 (see :doc:`quickstart`), so run that experiment first:
@@ -37,7 +31,7 @@ Inference is run with ``predict.py``, configured, like training, by a single ``g
 
 Run it with:
 
-.. code:: bash
+.. code-block:: bash
 
    uv run process.py --cfg configs/examples/train_rf_optimize.gin   # trains the model, if not done yet
    uv run predict.py --cfg configs/examples/predict.gin
@@ -47,7 +41,8 @@ Run it with:
 Choosing the model
 ------------------
 
-A trained model is identified by the two directory names under ``data/cache/models`` described in :doc:`models`:
+A trained model is identified by the two directory names under ``data/cache/models`` described in
+:ref:`cache-keys`:
 
 - ``model_cache_key`` -- the model directory, e.g. ``AChE_human_pIC50_RF_reg_ecfp_featurizer_4efda``;
 - ``data_cache_key`` -- its data subdirectory, e.g. ``scaffold_7764c_nofilter_9a75c``.
@@ -74,7 +69,7 @@ source, that source is used for all rows.
 Applicability domain
 --------------------
 
-With an applicability domain configured (see :ref:`applicability-domain`), every prediction is also scored for how
+With an applicability domain configured (see :doc:`applicability_domain`), every prediction is also scored for how
 close the molecule is to the model's training data:
 
 .. code-block:: text
@@ -101,11 +96,6 @@ The domain is resolved before predicting, so a missing domain never costs the pr
   predicting, and nothing is written. The error names the ``applicability_domain.py`` command that fits it.
 - Otherwise, a domain that cannot be loaded or fitted (e.g. because the model's split is no longer cached) is skipped
   with a warning. The predictions are saved as usual, without the domain columns.
-
-Nothing is dropped and nothing is labelled as out of domain: every molecule gets a prediction and a continuous
-support score next to it. Rank the predictions by ``*_ad_support`` (or group them by ``*_ad_support_decile``) and read
-the model's per-decile calibration to decide how far down that ranking you are willing to trust it. The
-``*_ad_nearest_smiles`` column shows the training molecule each judgement is based on.
 
 Settings
 --------
@@ -143,6 +133,8 @@ Settings
      - Rows read, featurized and predicted at a time, so memory does not grow with the input size. ``None`` reads
        the whole input at once. The output does not depend on it. Featurizer caching is off during inference.
 
+.. _prediction-columns:
+
 Output
 ------
 
@@ -163,14 +155,9 @@ The results are written to
   so they are comparable across models and runs.
 - ``operative_config.gin`` and the console log of the run.
 
-.. _external-inference:
-
 Inference from another project
 ------------------------------
 
-``predict.py`` needs this repository: its gin configs, its cache layout and its pinned dependencies. That is right for
-experiments and wrong for a project that only wants predictions, especially one that cannot adopt ``numpy==2.3.3`` and
-``scikit-learn==1.7.2``.
-
-For that case, export the model as a **bundle** and read it with **mini-xspec**, a small package containing only the
-inference path. See :doc:`bundles`.
+To predict from a project that does not install ADMET-XSpec, export the model as a portable **bundle**
+(:doc:`bundles`) and read it with mini-xspec (:doc:`mini_xspec`). The prediction columns are the same ones
+listed above.

@@ -25,3 +25,6 @@ __pycache__/
 
 # Build artifacts from `pip install ./mini-xspec`.
 build/
+
+# Sphinx copies the logo here at build time
+docs/source/_static/

@@ -21,23 +21,59 @@ ADMET-XSpec implements:
      ADMET-XSpec or adopting its pinned dependencies.
    - **Chemical stability triage** of molecules, to flag compounds unlikely to survive an assay intact.
 
-For the installation instructions refer to the :doc:`quickstart` section.
+Where to start
+--------------
+
+- :doc:`overview` — what the tool is for, and how a run fits together. Read this first.
+- :doc:`quickstart` — install it and run a worked experiment.
+- :doc:`sourcing_data` — put your own data in, or use the datasets shipped with the repository.
+- :doc:`commands` — every command-line entry point on one page.
+- :doc:`glossary` — the vocabulary these pages use.
+
+If you use ADMET-XSpec in published work, see :doc:`citing`.
 
 .. note::
 
    This project is under active development.
 
-Table of contents
------------------
+.. toctree::
+   :caption: Getting started
+   :maxdepth: 2
+
+   overview
+   quickstart
+   sourcing_data
 
 .. toctree::
+   :caption: Building experiments
+   :maxdepth: 2
 
-   quickstart
-   features
+   processing_plans
+   components
+   applicability_domain
    config
-   models
-   sourcing_data
+   training
+
+.. toctree::
+   :caption: Using trained models
+   :maxdepth: 2
+
    inference
    bundles
+   mini_xspec
+
+.. toctree::
+   :caption: Additional tools
+   :maxdepth: 2
+
    stability
+
+.. toctree::
+   :caption: Reference
+   :maxdepth: 2
+
+   commands
+   cache
+   glossary
    api
+   citing

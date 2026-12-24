@@ -290,6 +290,10 @@ package is on the path there:
 cd .. && pytest
 ```
 
+mini-xspec carries its own copy of the feature pipeline, the SMILES standardization, the
+prediction path and the stability alerts instead of importing ADMET-XSpec, which keeps it
+light on dependencies. A change to any of them has to be made on both sides.
+
 `mini_xspec.stability` is a copy of `admet_xspec.stability` with its cleaner rewired to
 `mini_xspec.standardize`; change the two together, or the same molecule gets different
 alerts on either side.
