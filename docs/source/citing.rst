@@ -43,5 +43,5 @@ ADMET-XSpec is released under the MIT Licence, Copyright (c) 2026 H. Rybka & K. 
 ``LICENSE`` at the root of the repository. **mini-xspec** is distributed under the same terms.
 
 The licence covers the software. It does **not** cover the datasets shipped under ``data/datasets``, which come
-from ChEMBL, MoleculeNet, AqSolDB and other third parties on their own terms — see :doc:`datasets`. The BRENK
+from ChEMBL, MoleculeNet, AqSolDB and other third parties on their own terms. The BRENK
 structural alerts used by the stability triage belong to RDKit (:doc:`stability`).

@@ -56,9 +56,8 @@ Run a demo experiment with Conda to test your installation:
 Four experiments to run right now
 ---------------------------------
 
-These example configs run immediately after the installation, on the data shipped with the repository
-(:doc:`datasets`). With conda, replace ``uv run process.py`` with ``python -m process``. The next chapters explain
-how to build your own.
+These example configs run immediately after the installation, on the data shipped with the repository. With conda,
+replace ``uv run process.py`` with ``python -m process``. The next chapters explain how to build your own.
 
 1. **Add rat and mouse data to a human dataset.** Trains a LightGBM classifier of acetylcholinesterase (AChE)
    inhibition on ECFP4 fingerprints with fixed hyperparameters, and evaluates it on human data from a scaffold split.
@@ -83,8 +82,8 @@ how to build your own.
       uv run process.py --cfg configs/examples/train_rf_attributed.gin
 
 4. **Optimize a neural network.** Searches the architecture and training hyperparameters of a multi-layer
-   perceptron regressor of human AChE IC50 on ECFP4 bits, then trains the best one found
-   (see :ref:`mlp-predictors`). The slowest of the four.
+   perceptron regressor of human AChE IC50 on ECFP4 bits, then trains the best one found. The slowest of the
+   four.
 
    .. code-block:: bash
 

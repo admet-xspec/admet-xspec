@@ -72,8 +72,7 @@ To fill in the template:
    ``applicability_domains/none.gin`` **and** set ``ProcessingPipeline.do_fit_applicability_domain = False``
    (see :doc:`applicability_domain`).
 3. Set the dataset list using the datasets' friendly names. The list of all friendly names identified in the
-   ``data/datasets/`` directory can be found in the ``data/datasets/registry.txt`` text file, and the datasets
-   shipped with the repository are catalogued in :doc:`datasets`.
+   ``data/datasets/`` directory can be found in the ``data/datasets/registry.txt`` text file.
    A friendly name usually appears there twice, because the same name is shared by the ``regression`` and the
    ``binary_classification`` variant of a dataset (see :doc:`sourcing_data`).
 4. Set ``ProcessingPipeline.test_origin_dataset`` to the friendly name of the dataset that should populate the test set.

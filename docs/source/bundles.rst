@@ -150,8 +150,8 @@ naming the reason, rather than producing a bundle that predicts differently.
    * - Featurizers
      - MapLight, ECFP (bits or counts), RDKit property descriptors, property+ECFP, MACCS. **Klekota-Roth is not
        exportable**: its SMARTS keys would have to be embedded in the bundle, which the exporter does not do yet.
-       MiniMol has no bundle representation either — its embeddings come from a separate environment
-       (see :ref:`minimol-featurizer`), which a bundle cannot carry.
+       MiniMol has no bundle representation either — its embeddings come from a separate environment, which a
+       bundle cannot carry.
    * - Scalers
      - ``StandardScaler``, alone or wrapped in the tail scaler that standardizes only the trailing descriptor columns.
        Exported as ``mean_``/``scale_`` arrays, never pickled.

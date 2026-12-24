@@ -108,7 +108,7 @@ Shipped search spaces
      - ``C``, ``gamma``, ``kernel`` (``rbf`` only).
    * - ``mlp``
      - 1000
-     - The architecture (see :ref:`mlp-predictors`), plus ``alpha``, ``learning_rate_init``, ``batch_size``, ``activation``,
+     - The architecture, plus ``alpha``, ``learning_rate_init``, ``batch_size``, ``activation``,
        ``early_stopping`` and ``n_iter_no_change``.
 
 What the folds are drawn from

@@ -26,7 +26,7 @@ Where to start
 
 - :doc:`overview` — what the tool is for, and how a run fits together. Read this first.
 - :doc:`quickstart` — install it and run a worked experiment.
-- :doc:`sourcing_data` — put your own data in, or use one of the :doc:`bundled datasets <datasets>`.
+- :doc:`sourcing_data` — put your own data in, or use the datasets shipped with the repository.
 - :doc:`commands` — every command-line entry point on one page.
 - :doc:`glossary` — the vocabulary these pages use.
 
@@ -43,7 +43,6 @@ If you use ADMET-XSpec in published work, see :doc:`citing`.
    overview
    quickstart
    sourcing_data
-   datasets
 
 .. toctree::
    :caption: Building experiments
@@ -78,4 +77,3 @@ If you use ADMET-XSpec in published work, see :doc:`citing`.
    glossary
    api
    citing
-   changelog

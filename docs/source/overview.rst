@@ -21,7 +21,7 @@ One dataset in a run is therefore distinguished: the **test-origin dataset**, wh
 other datasets in the run are **augmenting datasets**, and are concatenated onto the train side only.
 
 How a run goes end-to-end
------------------
+-------------------------
 
 .. code-block:: text
 

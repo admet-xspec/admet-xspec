@@ -90,12 +90,12 @@ and a hash of its parameters, so two runs sharing a featurizer compute each mole
      - :class:`~admet_xspec.data.featurizer.PropertyFeaturizer` — RDKit physicochemical descriptors.
    * - ``maplight.gin``
      - 2563
-     - :class:`~admet_xspec.data.featurizer.MapLightFeaturizer` — Morgan and Avalon counts, ErG and descriptors
-       (see :ref:`maplight-featurizer`).
+     - :class:`~admet_xspec.data.featurizer.MapLightFeaturizer` — Morgan and Avalon counts, ErG and
+       descriptors.
    * - ``minimol.gin``
      - 512
-     - :class:`~admet_xspec.data.featurizer.MinimolFeaturizer` — pre-trained GNN embeddings
-       (see :ref:`minimol-featurizer`).
+     - :class:`~admet_xspec.data.featurizer.MinimolFeaturizer` — pre-trained GNN embeddings, computed in a
+       separate ``external/minimol`` environment.
    * - ``none.gin``
      - --
      - No featurizer, for plans that do not train.
@@ -164,7 +164,7 @@ in the second column are the ones that appear in model cache keys.
        scaled features.
    * - ``mlp.gin``
      - ``MLP_clf`` / ``MLP_reg``
-     - scikit-learn multi-layer perceptron (see :ref:`mlp-predictors`). Needs scaled features.
+     - scikit-learn multi-layer perceptron. Needs scaled features.
 
 The classifier configs are in ``configs/predictors/classifiers/`` and the regressors in
 ``configs/predictors/regressors/``. Each ``*_attributed.gin`` variant sets ``do_attributed_learning = True``, which
