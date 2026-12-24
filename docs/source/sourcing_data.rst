@@ -14,9 +14,7 @@ you. A dataset directory contains two files:
 - ``params.yaml``, which tells the software how to interpret the data.
 
 In ``params.yaml`` you give the dataset a short, descriptive **friendly name**, used to refer to it in experiment
-configs. All known friendly names are listed in ``data/datasets/registry.txt``; the datasets that ship with the
-repository are catalogued in :doc:`datasets`.
-
+configs. All known friendly names are listed in ``data/datasets/registry.txt``.
 A dataset is identified by the pair **(friendly name, task setting)**. The regression and the binary classification
 variant of the same data can therefore share a friendly name, while two directories with the same friendly name *and*
 the same ``task_setting`` are an error.

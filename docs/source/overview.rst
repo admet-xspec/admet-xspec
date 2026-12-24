@@ -2,20 +2,7 @@ How ADMET-XSpec works
 =====================
 
 This page is the mental model the rest of the documentation assumes: what the tool is for, what a run does from end
-to end, and the handful of terms that recur on every page. Nothing here needs to be configured — it is the map, not
-the instructions.
-
-What the tool is for
---------------------
-
-ADMET-XSpec exists to let researchers investigate the viability of integrating non-human ADMET data into the human
-drug development process. Several design decisions only make sense in that light, and are worth keeping in mind while
-reading the rest of these pages:
-
-- augmenting datasets only ever enter the **train** set, so the test set stays human (:doc:`training`);
-- augmenting molecules can be filtered by Tanimoto distance to the human data (:ref:`similarity-filters`);
-- a binary classification threshold may be "arbitrary" — the median of the human regression values, say — because the
-  question is whether added data helps, not where the true activity cut-off lies (:doc:`sourcing_data`).
+to end, and the handful of terms that recur on every page.
 
 The cross-species question
 --------------------------
@@ -27,13 +14,13 @@ The experiment the tool is built around compares two models that differ in exact
 
 Both are evaluated on the *same* human test set. If the augmented model scores better, the non-human assay carried
 information that transferred; if it scores worse, it added noise. Everything the pipeline does to keep that
-comparison honest — the human-only test set, the similarity filter, the option to reuse hyperparameters optimized on
-the human data alone — follows from this one design.
+comparison honest (the human-only test set, the similarity filter, the option to reuse hyperparameters optimized on
+the human data alone) follows from this one design.
 
 One dataset in a run is therefore distinguished: the **test-origin dataset**, which is split into train and test. All
 other datasets in the run are **augmenting datasets**, and are concatenated onto the train side only.
 
-A run, end to end
+How a run goes end-to-end
 -----------------
 
 .. code-block:: text
@@ -81,8 +68,7 @@ The pieces, and where they are documented
    * - Piece
      - What it decides
    * - :doc:`Dataset <sourcing_data>`
-     - Which molecules and labels exist at all, after cleaning, filtering and thresholding. Shipped data is
-       catalogued in :doc:`datasets`.
+     - Which molecules and labels exist at all, after cleaning, filtering and thresholding.
    * - :doc:`Processing plan <processing_plans>`
      - Which of the ten pipeline steps run.
    * - :ref:`Splitter <splitters>`
@@ -104,8 +90,8 @@ are all written under ``data/datasets`` and ``data/cache`` and reused on the nex
 content-addressed: you type them into ``predict.gin`` to choose a model. :doc:`cache` explains the layout, and what
 to delete when something changes.
 
-**Configuration is gin, and only gin.** There are no command-line knobs for the pipeline itself; an experiment is one
-``.gin`` file that includes smaller component files. :doc:`config` covers the composition rules.
+**Configuration is gin.** There are no command-line options for the pipeline itself; an experiment is one
+``.gin`` file that includes smaller component ``.gin`` files. :doc:`config` covers the composition rules.
 
 **Outputs are plain files.** Metrics, hyperparameters, bootstrap samples, the resolved configuration and the console
 log all land next to the model as YAML, CSV and text, so a finished run can be inspected without loading anything.
